@@ -1,16 +1,15 @@
 "use client";
 
 import { useState } from "react";
-
 import {
   Mic,
   MicOff,
   Video,
   VideoOff,
   MonitorUp,
-  PhoneOff,
   MessageSquare,
   FileText,
+  PhoneOff,
 } from "lucide-react";
 
 export default function BottomControls() {
@@ -18,56 +17,45 @@ export default function BottomControls() {
   const [camera, setCamera] = useState(true);
 
   return (
-    <div className="flex items-center justify-center gap-4 rounded-3xl border border-gray-200 bg-white p-5 shadow-sm">
-
+    <div className="flex items-center justify-center gap-3 py-4 bg-transparent">
       {/* Mic */}
       <button
         onClick={() => setMic(!mic)}
-        className={`flex h-14 w-14 items-center justify-center rounded-full transition ${
+        className={`flex h-12 w-12 items-center justify-center rounded-full transition ${
           mic
-            ? "bg-gray-100 hover:bg-gray-200"
-            : "bg-red-100 text-red-600"
+            ? "bg-[#1e293b] text-white hover:bg-[#334155]"
+            : "bg-red-500/20 text-red-500 hover:bg-red-500/30"
         }`}
       >
-        {mic ? <Mic size={22} /> : <MicOff size={22} />}
+        {mic ? <Mic size={20} /> : <MicOff size={20} />}
       </button>
 
       {/* Camera */}
       <button
         onClick={() => setCamera(!camera)}
-        className={`flex h-14 w-14 items-center justify-center rounded-full transition ${
+        className={`flex h-12 w-12 items-center justify-center rounded-full transition ${
           camera
-            ? "bg-gray-100 hover:bg-gray-200"
-            : "bg-red-100 text-red-600"
+            ? "bg-[#1e293b] text-white hover:bg-[#334155]"
+            : "bg-red-500/20 text-red-500 hover:bg-red-500/30"
         }`}
       >
-        {camera ? (
-          <Video size={22} />
-        ) : (
-          <VideoOff size={22} />
-        )}
+        {camera ? <Video size={20} /> : <VideoOff size={20} />}
+      </button>
+
+      {/* Leave Button */}
+      <button className="flex h-12 w-12 items-center justify-center rounded-full bg-red-600 text-white transition hover:bg-red-700">
+        <PhoneOff size={20} />
       </button>
 
       {/* Share Screen */}
-      <button className="flex h-14 w-14 items-center justify-center rounded-full bg-gray-100 transition hover:bg-gray-200">
-        <MonitorUp size={22} />
+      <button className="flex h-12 w-12 items-center justify-center rounded-full bg-[#1e293b] text-white transition hover:bg-[#334155]">
+        <MonitorUp size={20} />
       </button>
 
-      {/* Chat */}
-      <button className="flex h-14 w-14 items-center justify-center rounded-full bg-gray-100 transition hover:bg-gray-200">
-        <MessageSquare size={22} />
+      {/* Chat / Notes */}
+      <button className="flex h-12 w-12 items-center justify-center rounded-full bg-[#2563eb] text-white transition hover:bg-blue-600">
+        <FileText size={20} />
       </button>
-
-      {/* Notes */}
-      <button className="flex h-14 w-14 items-center justify-center rounded-full bg-gray-100 transition hover:bg-gray-200">
-        <FileText size={22} />
-      </button>
-
-      {/* Leave */}
-      <button className="flex h-14 w-14 items-center justify-center rounded-full bg-red-600 text-white transition hover:bg-red-700">
-        <PhoneOff size={22} />
-      </button>
-
     </div>
   );
 }
