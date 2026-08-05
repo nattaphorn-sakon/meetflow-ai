@@ -20,7 +20,7 @@ export default function DashboardPage() {
         </h1>
 
         <p className="mt-1 text-l text-gray-500">
-          Wednesday, July 9, 2026 • 3 meetings scheduled today
+          Wednesday, July 9, 2026 - 3 meetings scheduled today
         </p>
       </div>
 
