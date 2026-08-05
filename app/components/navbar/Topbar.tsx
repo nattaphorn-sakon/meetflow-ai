@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import {
   Search,
   Bell,
@@ -35,13 +36,13 @@ export default function Topbar() {
 
         </div>
 
-        <button className="flex h-10 items-center gap-2 rounded-xl bg-[#3B5BFF] px-4 text-sm font-semibold text-white shadow-sm shadow-blue-100/20 transition hover:bg-[#244BFF]">
-
-          <Plus size={16} />
-
-          New Meeting
-
-        </button>
+        <Link
+  href="/meetings/new"
+  className="flex h-10 items-center gap-2 rounded-xl bg-[#3B5BFF] px-4 text-sm font-semibold text-white shadow-sm shadow-blue-100/20 transition hover:bg-[#244BFF]"
+>
+  <Plus size={16} />
+  New Meeting
+</Link>
 
         <button className="relative flex h-10 w-10 items-center justify-center rounded-xl text-gray-600 transition hover:bg-gray-100">
 

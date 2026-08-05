@@ -1,0 +1,102 @@
+export const meetings = [
+  {
+    id: 1,
+    title: "Design Review Sprint 12",
+    date: "Today",
+    time: "2:00 PM",
+    duration: "30 min",
+    people: 3,
+    project: "Q4 Launch",
+    ai: true,
+    status: "Upcoming",
+    members: [
+      { initials: "S", color: "bg-blue-600" },
+      { initials: "M", color: "bg-purple-500" },
+      { initials: "E", color: "bg-green-500" },
+    ],
+  },
+
+  {
+    id: 2,
+    title: "Engineering Standup",
+    date: "Tomorrow",
+    time: "9:00 AM",
+    duration: "15 min",
+    people: 3,
+    project: "All Projects",
+    ai: false,
+    status: "Upcoming",
+    members: [
+      { initials: "M", color: "bg-blue-600" },
+      { initials: "P", color: "bg-purple-500" },
+      { initials: "J", color: "bg-green-500" },
+    ],
+  },
+
+  {
+    id: 3,
+    title: "Investor Weekly Update",
+    date: "Jul 12",
+    time: "3:30 PM",
+    duration: "60 min",
+    people: 5,
+    project: "General",
+    ai: true,
+    status: "Upcoming",
+    members: [
+      { initials: "S", color: "bg-blue-600" },
+      { initials: "M", color: "bg-purple-500" },
+      { initials: "E", color: "bg-green-500" },
+      { initials: "J", color: "bg-orange-500" },
+    ],
+  },
+
+  {
+    id: 4,
+    title: "Q3 Marketing Planning",
+    date: "Jul 14",
+    time: "11:00 AM",
+    duration: "45 min",
+    people: 2,
+    project: "Marketing",
+    ai: true,
+    status: "Upcoming",
+    members: [
+      { initials: "S", color: "bg-blue-600" },
+      { initials: "E", color: "bg-purple-500" },
+    ],
+  },
+
+  {
+  id: 5,
+  title: "Sprint Retrospective",
+  date: "Jul 1",
+  time: "3:00 PM",
+  duration: "45 min",
+  people: 4,
+  project: "Q4 Launch",
+  ai: true,
+  status: "Past",
+  members: [
+    { initials: "S", color: "bg-blue-600" },
+    { initials: "M", color: "bg-purple-500" },
+    { initials: "E", color: "bg-green-500" },
+  ],
+},
+
+{
+  id: 6,
+  title: "UI Design Review",
+  date: "Jun 28",
+  time: "1:30 PM",
+  duration: "30 min",
+  people: 3,
+  project: "Design System",
+  ai: false,
+  status: "Past",
+  members: [
+    { initials: "J", color: "bg-orange-500" },
+    { initials: "P", color: "bg-pink-500" },
+  ],
+},
+];

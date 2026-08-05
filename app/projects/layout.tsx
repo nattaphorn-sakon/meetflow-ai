@@ -1,7 +1,7 @@
 import Sidebar from "@/app/components/sidebar/Sidebar";
 import Topbar from "@/app/components/navbar/Topbar";
 
-export default function DashboardLayout({
+export default function ProjectLayout({
   children,
 }: {
   children: React.ReactNode;
