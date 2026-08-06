@@ -13,6 +13,14 @@ export default function AdminLayout({
 }) {
   const pathname = usePathname();
 
+  // ดึง Page Title ตาม Path ของ Admin ให้สไตล์เดียวกับ Topbar ฝั่ง User
+  const getAdminPageTitle = () => {
+    if (pathname.startsWith('/admin/users')) return 'User Management';
+    if (pathname.startsWith('/admin/settings')) return 'Admin Settings';
+    if (pathname === '/admin') return 'Dashboard';
+    return 'Dashboard';
+  };
+
   const navItems = [
     {
       name: 'Dashboard',
@@ -32,31 +40,38 @@ export default function AdminLayout({
   ];
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-gray-50">
+    <div className="flex h-screen w-screen overflow-hidden bg-[#F9FAFB]">
       {/* Sidebar ฝั่ง Admin */}
-      <aside className="w-64 h-full bg-white border-r border-gray-200 flex flex-col justify-between shrink-0">
+      <aside className="w-64 h-full bg-white border-r border-[#E5E7EB] flex flex-col justify-between shrink-0">
         <div>
-          {/* Logo Header */}
-          <div className="h-16 flex items-center justify-between px-6 border-b border-gray-100">
-            <div className="flex items-center gap-2">
-              <Image
-                src="/images/logo.png"
-                alt="MeetFlow Logo"
-                width={32}
-                height={32}
-                className="w-8 h-8 object-contain"
-              />
-              <span className="text-lg font-bold text-gray-900 tracking-tight">
-                MeetFlow
-              </span>
-              <span className="text-[10px] font-bold text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded-md">
+          {/* Logo Section (ปรับตำแหน่งขยับป้าย AI ชิดขวา และข้อความเข้าใกล้โลโก้) */}
+          <div className="flex h-[72px] shrink-0 items-center border-b border-[#E5E7EB] px-6">
+            <div className="flex w-full items-center justify-between">
+              
+              {/* กลุ่มซ้าย: โลโก้ + ตัวหนังสือ MeetFlow (ปรับ gap-1.5 ให้ชิดกันขึ้น) */}
+              <div className="flex items-center gap-1.5">
+                <Image
+                  src="/images/logo.png"
+                  alt="MeetFlow Logo"
+                  width={40}
+                  height={40}
+                  className="h-10.5 w-10.5 object-contain shrink-0"
+                />
+                <span className="text-[18px] font-semibold tracking-tight text-[#111827]">
+                  MeetFlow
+                </span>
+              </div>
+
+              {/* กลุ่มขวา: ป้าย AI (ดันไปชิดขอบขวาของ Sidebar) */}
+              <span className="rounded-md bg-[#EFF6FF] px-2.5 py-1 text-[14px] font-normal text-[#3B5BFF] shrink-0">
                 AI
               </span>
+
             </div>
           </div>
 
           {/* Navigation Links */}
-          <nav className="p-4 space-y-1.5">
+          <nav className="space-y-1 p-4">
             {navItems.map((item) => {
               const isActive = pathname === item.href;
               const Icon = item.icon;
@@ -65,13 +80,13 @@ export default function AdminLayout({
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-medium text-sm transition-all ${
+                  className={`flex items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-semibold transition-all ${
                     isActive
-                      ? 'bg-blue-50 text-blue-600' // เอา shadow-sm ออกแล้วครับ!
-                      : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
+                      ? 'bg-[#EFF6FF] text-[#3B5BFF]'
+                      : 'text-gray-600 hover:bg-gray-50 hover:text-[#111827]'
                   }`}
                 >
-                  <Icon className={`w-4 h-4 ${isActive ? 'text-blue-600' : 'text-gray-500'}`} />
+                  <Icon className={`h-5 w-5 ${isActive ? 'text-[#3B5BFF]' : 'text-gray-500'}`} />
                   {item.name}
                 </Link>
               );
@@ -79,33 +94,38 @@ export default function AdminLayout({
           </nav>
         </div>
 
-        {/* Footer Profile */}
-        <div className="p-4 border-t border-gray-100">
-          <div className="flex items-center gap-3 px-2 py-1.5">
-            <div className="w-8 h-8 rounded-full bg-gray-900 text-white font-semibold flex items-center justify-center text-xs">
+        {/* Profile Admin ด้านล่าง Sidebar */}
+        <div className="border-t border-[#E5E7EB] p-4">
+          <div className="flex items-center gap-3 rounded-xl p-2 hover:bg-gray-50 cursor-pointer">
+            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#111827] text-sm font-semibold text-white">
               AD
             </div>
             <div className="overflow-hidden">
-              <p className="text-xs font-semibold text-gray-900 truncate">Admin System</p>
-              <p className="text-[10px] text-gray-400 truncate">admin@meetflow.com</p>
+              <p className="truncate text-sm font-semibold text-[#111827]">Admin System</p>
+              <p className="truncate text-xs text-gray-500">admin@meetflow.com</p>
             </div>
           </div>
         </div>
       </aside>
 
-      {/* Area ฝั่งขวา: Header + Main Content */}
-      <div className="flex-1 flex flex-col h-full min-w-0 overflow-hidden">
-        {/* Top Header */}
-        <header className="h-16 bg-white border-b border-gray-200 px-8 flex items-center justify-between shrink-0">
-          <h1 className="text-sm font-semibold text-gray-500">System Monitoring & Administration</h1>
-          <span className="px-3 py-1 text-xs font-semibold bg-emerald-50 text-emerald-600 border border-emerald-200 rounded-full flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-            System Operational
-          </span>
+      {/* Main Container */}
+      <div className="flex flex-1 flex-col h-full min-w-0 overflow-hidden">
+        {/* Topbar ฝั่ง Admin */}
+        <header className="flex h-[72px] shrink-0 items-center justify-between border-b border-[#E5E7EB] bg-white px-6">
+          <h1 className="text-xl font-semibold text-[#111827]">
+            {getAdminPageTitle()}
+          </h1>
+
+          <div className="flex items-center gap-3">
+            <span className="flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-600">
+              <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse"></span>
+              System Operational
+            </span>
+          </div>
         </header>
 
-        {/* Main Content Area */}
-        <main className="flex-1 overflow-y-auto p-8">
+        {/* Content Area */}
+        <main className="flex-1 overflow-y-auto p-6">
           {children}
         </main>
       </div>
