@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation"; // 👈 1. Import usePathname
 import {
   Search,
   Bell,
@@ -9,11 +10,28 @@ import {
 } from "lucide-react";
 
 export default function Topbar() {
+  const pathname = usePathname(); // 👈 2. ดึง Path ปัจจุบัน
+
+  // 👈 3. ฟังก์ชันเช็ค Path แล้วคืนค่าชื่อหน้า
+  const getPageTitle = () => {
+    if (pathname.startsWith("/workspace")) return "Workspace";
+    if (pathname.startsWith("/projects")) return "Projects";
+    if (pathname.startsWith("/meetings")) return "Meetings";
+    if (pathname.startsWith("/tasks")) return "Tasks";
+    if (pathname.startsWith("/reports")) return "Reports";
+    if (pathname.startsWith("/search")) return "Search";
+    if (pathname.startsWith("/notifications")) return "Notifications";
+    if (pathname.startsWith("/dashboard")) return "Dashboard";
+    
+    return "Dashboard"; // Default
+  };
+
   return (
     <header className="flex h-[72px] shrink-0 items-center justify-between border-b border-[#E5E7EB] bg-white px-6">
 
+      {/* Dynamic Title ตามหน้าเมนูที่เลือก */}
       <h1 className="text-xl font-semibold text-[#111827]">
-        Dashboard
+        {getPageTitle()}
       </h1>
 
       <div className="flex items-center gap-4">
@@ -37,12 +55,12 @@ export default function Topbar() {
         </div>
 
         <Link
-  href="/meetings/new"
-  className="flex h-10 items-center gap-2 rounded-xl bg-[#3B5BFF] px-4 text-sm font-semibold text-white shadow-sm shadow-blue-100/20 transition hover:bg-[#244BFF]"
->
-  <Plus size={16} />
-  New Meeting
-</Link>
+          href="/meetings/new"
+          className="flex h-10 items-center gap-2 rounded-xl bg-[#3B5BFF] px-4 text-sm font-semibold text-white shadow-sm shadow-blue-100/20 transition hover:bg-[#244BFF]"
+        >
+          <Plus size={16} />
+          New Meeting
+        </Link>
 
         <button className="relative flex h-10 w-10 items-center justify-center rounded-xl text-gray-600 transition hover:bg-gray-100">
 
