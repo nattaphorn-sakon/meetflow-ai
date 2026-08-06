@@ -118,7 +118,17 @@ export default function SearchPage() {
             <div
               className="card category-card"
               key={cat.title}
-              onClick={() => setActiveTab(cat.filterType)}
+              onClick={() => {
+                if (cat.filterType === "Projects") {
+                  router.push("/projects"); // ไปหน้า Projects
+                } else if (cat.filterType === "Meetings") {
+                  router.push("/meetings"); // ไปหน้า Meetings
+                } else if (cat.filterType === "Tasks") {
+                  router.push("/tasks"); // ไปหน้า Tasks
+                } else {
+                  setActiveTab(cat.filterType);
+                }
+              }}
             >
               <div className={`category-icon ${cat.iconClass}`}>
                 <Icon size={20} strokeWidth={2} />
