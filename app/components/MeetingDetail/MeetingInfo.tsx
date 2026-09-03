@@ -1,3 +1,5 @@
+"use client";
+
 import {
   Calendar,
   Clock3,
@@ -5,15 +7,18 @@ import {
   Sparkles,
 } from "lucide-react";
 
-import { meetings } from "@/app/data/meetings";
+import type { Meeting } from "@/app/types";
+import { useClockTime } from "@/app/hooks/useClockTime";
+import { formatMeetingDate } from "@/app/lib/time";
 
 type MeetingInfoProps = {
-  meeting: (typeof meetings)[number];
+  meeting: Meeting;
 };
 
 export default function MeetingInfo({
   meeting,
 }: MeetingInfoProps) {
+  const formatTime = useClockTime();
   return (
     <div className="rounded-3xl border border-gray-200 bg-white p-6">
 
@@ -39,7 +44,7 @@ export default function MeetingInfo({
               </p>
 
               <p className="font-medium">
-                {meeting.date}
+                {formatMeetingDate(meeting.date) || "Date TBD"}
               </p>
 
             </div>
@@ -60,7 +65,7 @@ export default function MeetingInfo({
               </p>
 
               <p className="font-medium">
-                {meeting.time}
+                {formatTime(meeting.time)}
               </p>
 
             </div>

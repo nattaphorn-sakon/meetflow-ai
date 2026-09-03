@@ -9,15 +9,18 @@ import {
   LogOut,
   ChevronUp,
 } from "lucide-react";
+import UserAvatar from "@/app/components/ui/UserAvatar";
 
 export type UserMenuProps = {
   name?: string;
   email?: string;
   initials?: string;
+  avatarUrl?: string | null;
+  userId?: number | string | null;
   profileHref?: string;
   settingsHref?: string;
   loginHref?: string;
-  onLogout?: () => void;
+  onLogout?: () => void | Promise<void>;
 };
 
 const AUTH_STORAGE_KEYS = ["token", "auth", "session", "user"];
@@ -32,9 +35,11 @@ function clearAuthStorage() {
 }
 
 export default function UserMenu({
-  name = "Sarah Johnson",
-  email = "sarah@gmail.com",
-  initials = "SJ",
+  name = "",
+  email = "",
+  initials = "?",
+  avatarUrl = null,
+  userId = null,
   profileHref = "/profile",
   settingsHref = "/settings",
   loginHref = "/login",
@@ -79,17 +84,17 @@ export default function UserMenu({
     };
   }, [isOpen, closeMenu]);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     closeMenu();
     clearAuthStorage();
-    onLogout?.();
+    await onLogout?.();
     router.push(loginHref);
   };
 
   return (
     <div
       ref={menuRef}
-      className="mt-auto shrink-0 border-t border-[#E5E7EB] p-4"
+      className="mt-auto shrink-0 border-t border-[var(--mf-border)] p-4"
     >
       <button
         type="button"
@@ -99,12 +104,18 @@ export default function UserMenu({
         className="flex w-full cursor-pointer items-center justify-between rounded-xl bg-gray-50 p-2.5 transition-all hover:bg-gray-100"
       >
         <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#3B5BFF] text-sm font-bold text-white">
-            {initials}
-          </div>
+          <UserAvatar
+            src={avatarUrl}
+            name={name}
+            email={email}
+            userId={userId}
+            initials={initials}
+            alt={name}
+            className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full text-sm font-bold text-white"
+          />
 
           <div className="min-w-0 text-left">
-            <p className="truncate text-sm font-semibold text-[#111827]">
+            <p className="truncate text-sm font-semibold text-[var(--mf-text)]">
               {name}
             </p>
 

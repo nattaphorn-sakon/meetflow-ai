@@ -3,7 +3,7 @@ import MeetingContent from "@/app/components/meetings/MeetingContent";
 
 export default function MeetingsPage() {
   return (
-    <div className="mx-auto max-w-[1500px] space-y-8">
+    <div className="w-full space-y-8">
       <MeetingHeader />
 
       <MeetingContent />

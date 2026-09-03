@@ -1,0 +1,53 @@
+"use client";
+
+import { useEffect } from "react";
+import { usePathname, useRouter } from "next/navigation";
+
+import { useAuth } from "@/app/context/AuthContext";
+
+const PROTECTED_PREFIXES = [
+  "/dashboard",
+  "/workspace",
+  "/projects",
+  "/meetings",
+  "/tasks",
+  "/reports",
+  "/search",
+  "/notifications",
+  "/profile",
+  "/settings",
+  "/admin",
+];
+
+function isProtected(pathname: string) {
+  return PROTECTED_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+  );
+}
+
+function isAuthPage(pathname: string) {
+  return (
+    pathname === "/login" ||
+    pathname === "/register" ||
+    pathname === "/forgot-password"
+  );
+}
+
+export function AuthGate({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const { user, ready } = useAuth();
+
+  useEffect(() => {
+    if (!ready) return;
+    if (isProtected(pathname) && !user) {
+      router.replace("/login");
+      return;
+    }
+    if (isAuthPage(pathname) && user) {
+      router.replace("/dashboard");
+    }
+  }, [ready, user, pathname, router]);
+
+  return <>{children}</>;
+}

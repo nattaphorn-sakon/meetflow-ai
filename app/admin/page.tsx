@@ -1,4 +1,5 @@
 import React from 'react';
+import Link from "next/link";
 import StatsCard from '@/app/components/dashboard/StatsCard'; 
 import { Users, ShieldCheck, Activity, Clock } from 'lucide-react';
 
@@ -54,9 +55,9 @@ export default function AdminDashboardPage() {
             <h2 className="text-lg font-bold text-gray-900">User Management</h2>
             <p className="text-xs text-gray-400 mt-0.5">5 users total</p>
           </div>
-          <button className="text-sm font-medium text-blue-600 hover:underline">
+          <Link href="/admin/users" className="text-sm font-medium text-blue-600 hover:underline">
             View All
-          </button>
+          </Link>
         </div>
 
         {/* Table */}
@@ -98,9 +99,9 @@ export default function AdminDashboardPage() {
                   </span>
                 </td>
                 <td className="py-4 text-right pr-2">
-                  <button className="text-xs font-medium text-gray-500 hover:text-red-600 px-2 py-1 rounded hover:bg-red-50 transition-colors">
+                  <Link href="/admin/users" className="text-xs font-medium text-gray-500 hover:text-red-600 px-2 py-1 rounded hover:bg-red-50 transition-colors">
                     Ban
-                  </button>
+                  </Link>
                 </td>
               </tr>
 
@@ -129,9 +130,9 @@ export default function AdminDashboardPage() {
                   </span>
                 </td>
                 <td className="py-4 text-right pr-2">
-                  <button className="text-xs font-medium text-gray-500 hover:text-red-600 px-2 py-1 rounded hover:bg-red-50 transition-colors">
+                  <Link href="/admin/users" className="text-xs font-medium text-gray-500 hover:text-red-600 px-2 py-1 rounded hover:bg-red-50 transition-colors">
                     Ban
-                  </button>
+                  </Link>
                 </td>
               </tr>
             </tbody>

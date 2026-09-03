@@ -1,0 +1,15 @@
+import { jsonSuccess } from "@/lib/api-response";
+import { setAuthCookie, signAuthToken, toPublicUser } from "@/lib/auth";
+import { parseBody, readJson, routeHandler } from "@/lib/http";
+import { loginSchema } from "@/lib/validation";
+import { authenticateUser } from "@/services/auth.service";
+
+export async function POST(request: Request) {
+  return routeHandler(async () => {
+    const body = parseBody(loginSchema, await readJson(request));
+    const user = await authenticateUser(body);
+    const token = signAuthToken(user, body.remember);
+    await setAuthCookie(token, body.remember);
+    return jsonSuccess(toPublicUser(user));
+  });
+}

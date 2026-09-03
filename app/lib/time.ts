@@ -1,0 +1,100 @@
+import type { TimeFormatPreference } from "@/app/types";
+
+const CLOCK_RE = /^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?$/i;
+
+export function formatNotificationStamp(value: string, timeZone = "Asia/Bangkok"): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString("en-US", {
+    timeZone,
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+export function formatMeetingTime(
+  value: string,
+  format: TimeFormatPreference = "12h"
+): string {
+  const trimmed = value.trim();
+  const match = trimmed.match(CLOCK_RE);
+  if (!match) return value;
+
+  let hours = Number(match[1]);
+  const minutes = match[2];
+  const meridiem = match[3]?.toUpperCase();
+
+  if (meridiem === "PM" && hours < 12) hours += 12;
+  if (meridiem === "AM" && hours === 12) hours = 0;
+
+  if (format === "24h") {
+    return `${String(hours).padStart(2, "0")}:${minutes}`;
+  }
+
+  const suffix = hours >= 12 ? "PM" : "AM";
+  const hour12 = hours % 12 === 0 ? 12 : hours % 12;
+  return `${hour12}:${minutes} ${suffix}`;
+}
+
+export function meetingStartMs(
+  date: string,
+  time: string,
+  timeZoneOffset = "+07:00"
+): number | null {
+  const day = date.trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!day) return null;
+  const clock = time.trim().match(/^(\d{1,2}):(\d{2})/);
+  const hours = clock ? Number(clock[1]) : 0;
+  const minutes = clock ? Number(clock[2]) : 0;
+  if (!Number.isFinite(hours) || !Number.isFinite(minutes)) return null;
+  const iso = `${day[1]}-${day[2]}-${day[3]}T${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:00${timeZoneOffset}`;
+  const ms = new Date(iso).getTime();
+  return Number.isNaN(ms) ? null : ms;
+}
+
+export function isMeetingPast(
+  date: string,
+  time: string,
+  duration?: string,
+  now = Date.now()
+): boolean {
+  const start = meetingStartMs(date, time);
+  if (start == null) return false;
+  const minutes = Number.parseInt(String(duration ?? ""), 10);
+  const end = Number.isFinite(minutes) ? start + minutes * 60_000 : start;
+  return end < now;
+}
+
+export function formatMeetingDate(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed || /^today$/i.test(trimmed) || /invalid date/i.test(trimmed)) {
+    return "";
+  }
+  const iso = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const date = iso
+    ? new Date(`${iso[1]}-${iso[2]}-${iso[3]}T12:00:00`)
+    : new Date(trimmed);
+  if (Number.isNaN(date.getTime()) || date.getFullYear() < 2000) return "";
+  return date.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
+export function formatRelativeTime(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  const diff = Date.now() - date.getTime();
+  const minutes = Math.max(0, Math.floor(diff / 60000));
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  if (days < 7) return `${days}d ago`;
+  return formatNotificationStamp(value);
+}

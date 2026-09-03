@@ -5,25 +5,20 @@ import { useState } from "react";
 import SearchMeetings from "./SearchMeetings";
 import MeetingFilters from "./MeetingFilters";
 import MeetingGrid from "./MeetingGrid";
+import type { MeetingListTab } from "@/app/lib/meeting-status";
 
 export default function MeetingContent() {
-  const [filter, setFilter] = useState<"Upcoming" | "Past">(
-  "Upcoming"
-);
+  const [filter, setFilter] = useState<MeetingListTab>("All");
+  const [query, setQuery] = useState("");
 
   return (
     <>
       <div className="flex items-center gap-6">
-        <SearchMeetings />
-
-        <MeetingFilters
-          filter={filter}
-          setFilter={setFilter}
-        />
+        <SearchMeetings value={query} onChange={setQuery} />
+        <MeetingFilters filter={filter} setFilter={setFilter} />
       </div>
-
       <div className="mt-6">
-        <MeetingGrid filter={filter} />
+        <MeetingGrid filter={filter} query={query} />
       </div>
     </>
   );

@@ -1,8 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { notFound } from "next/navigation";
-import { projects } from "@/app/data/projects";
+import { useMemo, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
 
 import ProjectHero from "@/app/components/ProjectDetail/ProjectHero";
 import ProjectProgress from "@/app/components/ProjectDetail/ProjectProgress";
@@ -11,42 +10,218 @@ import TaskSummary from "@/app/components/ProjectDetail/TaskSummary";
 import RecentTasks from "@/app/components/ProjectDetail/RecentTasks";
 import TeamCard from "@/app/components/ProjectDetail/TeamCard";
 import UpcomingMeetings from "@/app/components/ProjectDetail/UpcomingMeetings";
+import CreateTaskModal from "@/app/components/task/CreateTaskModal";
+import Modal from "@/app/components/ui/Modal";
+import ConfirmDialog from "@/app/components/ui/ConfirmDialog";
+import { useApp } from "@/app/context/AppContext";
+import { useToast } from "@/app/components/ui/Toast";
+import { formatDueLabel } from "@/app/lib/ids";
+import WorkspaceMemberPicker from "@/app/components/members/WorkspaceMemberPicker";
 
-export default async function ProjectDetailPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
-  const { id } = await params;
+export default function ProjectDetailPage() {
+  const params = useParams<{ id: string }>();
+  const router = useRouter();
+  const {
+    projects,
+    tasks,
+    meetings,
+    directory,
+    membersLoading,
+    createTask,
+    addProjectMember,
+    removeProjectMember,
+    deleteProject,
+  } = useApp();
+  const { showToast } = useToast();
+  const [tab, setTab] = useState("Overview");
+  const [taskOpen, setTaskOpen] = useState(false);
+  const [memberOpen, setMemberOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [addingId, setAddingId] = useState<number | null>(null);
+  const [memberQuery, setMemberQuery] = useState("");
 
-  const project = projects.find(
-    (p) => p.id === Number(id)
+  const project = projects.find((item) => item.id === Number(params.id));
+  const projectTasks = useMemo(
+    () => tasks.filter((task) => task.projectId === project?.id),
+    [project?.id, tasks]
+  );
+  const projectMeetings = useMemo(
+    () =>
+      meetings.filter(
+        (meeting) =>
+          meeting.projectId === project?.id || meeting.project === project?.title
+      ),
+    [meetings, project?.id, project?.title]
   );
 
   if (!project) {
-    notFound();
+    return (
+      <div>
+        <p className="text-gray-500">Project not found.</p>
+        <button
+          type="button"
+          className="mt-4 text-blue-600"
+          onClick={() => router.push("/projects")}
+        >
+          Back to Projects
+        </button>
+      </div>
+    );
   }
 
   return (
-    <div className="mx-auto max-w-[1500px] space-y-6">
-
-      <ProjectHero project={project} />
-
+    <div className="w-full space-y-6">
+      <ProjectHero
+        project={project}
+        onStartMeeting={() => router.push("/meetings/new")}
+        onEdit={() => router.push("/projects")}
+        onDelete={() => setDeleteOpen(true)}
+      />
       <ProjectProgress project={project} />
+      <ProjectTabs value={tab} onChange={setTab} />
 
-      <ProjectTabs />
+      {tab === "Overview" && (
+        <div className="grid grid-cols-3 gap-6">
+          <div className="col-span-2 space-y-6">
+            <TaskSummary project={project} />
+            <RecentTasks
+              project={project}
+              onViewAll={() => setTab("Tasks")}
+              onAdd={() => setTaskOpen(true)}
+            />
+          </div>
+          <div className="space-y-6">
+            <TeamCard
+              project={project}
+              onAddMember={() => setMemberOpen(true)}
+              onRemoveMember={(name) => {
+                removeProjectMember(project.id, name);
+                showToast("Member removed");
+              }}
+            />
+            <UpcomingMeetings
+              project={project}
+              meetings={projectMeetings}
+              onViewAll={() => setTab("Meetings")}
+            />
+          </div>
+        </div>
+      )}
 
-      <div className="grid grid-cols-3 gap-6">
-  <div className="col-span-2 space-y-6">
-    <TaskSummary project={project} />
-    <RecentTasks project={project} />
-  </div>
+      {tab === "Members" && (
+        <TeamCard
+          project={project}
+          onAddMember={() => setMemberOpen(true)}
+          onRemoveMember={(name) => {
+            removeProjectMember(project.id, name);
+            showToast("Member removed");
+          }}
+        />
+      )}
 
-  <div className="space-y-6">
-    <TeamCard project={project} />
-    <UpcomingMeetings project={project} />
-  </div>
-</div>
+      {tab === "Meetings" && (
+        <UpcomingMeetings
+          project={project}
+          meetings={projectMeetings}
+          onViewAll={() => router.push("/meetings")}
+        />
+      )}
+
+      {tab === "Tasks" && (
+        <RecentTasks
+          project={{
+            ...project,
+            recentTasks: projectTasks.map((task) => ({
+              title: task.title,
+              assignee: task.assignee,
+              status: task.status === "Done" ? "Completed" : task.status,
+            })),
+          }}
+          onViewAll={() => router.push("/tasks")}
+          onAdd={() => setTaskOpen(true)}
+        />
+      )}
+
+      {tab === "Activity" && (
+        <div className="rounded-3xl border border-gray-200 bg-white p-6 text-gray-500">
+          Recent project activity is generated from tasks and meetings in this workspace.
+        </div>
+      )}
+
+      <CreateTaskModal
+        isOpen={taskOpen}
+        onClose={() => setTaskOpen(false)}
+        onCreateTask={async (task) => {
+          const assignee = directory.find((member) => member.userId);
+          if (!assignee?.userId) {
+            showToast("No workspace members available.", "error");
+            return;
+          }
+          try {
+            await createTask({
+              title: task.title,
+              projectId: project.id,
+              assignee,
+              priority: task.priority,
+              due: formatDueLabel(task.dueDate) === "TBD" ? task.dueDate : formatDueLabel(task.dueDate),
+            });
+            showToast("Task added");
+          } catch (error) {
+            showToast(
+              error instanceof Error ? error.message : "Unable to create task.",
+              "error"
+            );
+          }
+        }}
+      />
+
+      <Modal isOpen={memberOpen} onClose={() => setMemberOpen(false)} title="Add Member">
+        <WorkspaceMemberPicker
+          members={directory}
+          selected={[]}
+          query={memberQuery}
+          onQueryChange={setMemberQuery}
+          loading={membersLoading || addingId !== null}
+          excludeIds={project.members
+            .map((member) => member.userId)
+            .filter((id): id is number => Boolean(id))}
+          label=""
+          onChange={async (next) => {
+            const found = next[0];
+            if (!found?.userId) return;
+            setAddingId(found.userId);
+            const result = await addProjectMember(project.id, {
+              userId: found.userId,
+              name: found.name,
+              email: found.email,
+              role: "Member",
+              initials: found.initials,
+              color: found.color,
+              profileImage: found.profileImage,
+            });
+            setAddingId(null);
+            if (result) {
+              showToast(result, "error");
+              return;
+            }
+            setMemberOpen(false);
+            setMemberQuery("");
+            showToast("Member added");
+          }}
+        />
+      </Modal>
+
+      <ConfirmDialog
+        isOpen={deleteOpen}
+        onClose={() => setDeleteOpen(false)}
+        onConfirm={async () => {
+          await deleteProject(project.id);
+          showToast("Project deleted");
+          router.push("/projects");
+        }}
+        title="Delete project"
+        message={`Delete ${project.title}?`}
+      />
     </div>
   );
 }

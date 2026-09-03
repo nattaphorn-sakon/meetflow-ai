@@ -1,8 +1,30 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --mf-page: #f8fafc;
+  --mf-card: #ffffff;
+  --mf-subtle: #f3f4f6;
+  --mf-text: #111827;
+  --mf-muted: #6b7280;
+  --mf-border: #e5e7eb;
+  --mf-hover: #f3f4f6;
+  --background: var(--mf-page);
+  --foreground: var(--mf-text);
+}
+
+html.dark {
+  color-scheme: dark;
+  --mf-page: #0f172a;
+  --mf-card: #1e293b;
+  --mf-subtle: #334155;
+  --mf-text: #f8fafc;
+  --mf-muted: #94a3b8;
+  --mf-border: #334155;
+  --mf-hover: #1e293b;
+  --background: var(--mf-page);
+  --foreground: var(--mf-text);
 }
 
 @theme inline {
@@ -10,16 +32,173 @@
   --color-foreground: var(--foreground);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+body {
+  background: var(--mf-page);
+  color: var(--mf-text);
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
+.app-shell {
+  background-color: var(--mf-page);
+  color: var(--mf-text);
+}
+
+/*
+  Central dark remaps for Tailwind utilities.
+  Light-mode classes are unchanged; html.dark only remaps surfaces/text/borders.
+  Colored accents (blue buttons, status chips, active sidebar) are left alone.
+*/
+html.dark .bg-white,
+html.dark .bg-white\/80,
+html.dark .bg-\[\#fff\],
+html.dark .bg-\[\#ffffff\],
+html.dark .bg-\[\#FFFFFF\] {
+  background-color: var(--mf-card) !important;
+}
+
+html.dark .bg-\[\#E5E7EB\],
+html.dark .bg-\[\#e5e7eb\] {
+  background-color: var(--mf-border) !important;
+}
+
+html.dark .bg-\[\#F8FAFC\],
+html.dark .bg-\[\#F9FAFB\],
+html.dark .bg-slate-50,
+html.dark .bg-slate-50\/80,
+html.dark .bg-slate-100,
+html.dark .bg-gray-50,
+html.dark .bg-gray-50\/50,
+html.dark .bg-gray-100,
+html.dark .bg-\[\#f3f4f6\] {
+  background-color: var(--mf-subtle) !important;
+}
+
+html.dark .app-shell,
+html.dark .bg-\[\#F8FAFC\].flex,
+html.dark .bg-slate-50.flex {
+  background-color: var(--mf-page) !important;
+}
+
+html.dark .hover\:bg-gray-50:hover,
+html.dark .hover\:bg-gray-50\/50:hover,
+html.dark .hover\:bg-gray-100:hover,
+html.dark .hover\:bg-slate-50:hover,
+html.dark .hover\:bg-slate-50\/80:hover,
+html.dark .hover\:bg-slate-100:hover,
+html.dark .hover\:bg-\[var\(--mf-subtle\)\]:hover {
+  background-color: var(--mf-subtle) !important;
+}
+
+html.dark .text-\[\#111827\],
+html.dark .text-\[\#374151\],
+html.dark .text-black,
+html.dark .text-gray-900,
+html.dark .text-slate-900,
+html.dark .text-slate-800,
+html.dark .text-slate-700 {
+  color: var(--mf-text) !important;
+}
+
+html.dark .text-gray-700,
+html.dark .text-gray-600,
+html.dark .text-gray-500,
+html.dark .text-gray-400,
+html.dark .text-slate-600,
+html.dark .text-slate-500,
+html.dark .text-slate-400,
+html.dark .text-\[\#6b7280\],
+html.dark .text-\[\#6B7280\] {
+  color: var(--mf-muted) !important;
+}
+
+html.dark .hover\:text-slate-900:hover,
+html.dark .hover\:text-slate-600:hover,
+html.dark .hover\:text-\[\#111827\]:hover {
+  color: var(--mf-text) !important;
+}
+
+html.dark .border-\[\#E5E7EB\],
+html.dark .border-\[\#e5e7eb\],
+html.dark .border-gray-100,
+html.dark .border-gray-200,
+html.dark .border-gray-300,
+html.dark .border-slate-100,
+html.dark .border-slate-200,
+html.dark .border-slate-200\/80,
+html.dark .border-slate-300 {
+  border-color: var(--mf-border) !important;
+}
+
+html.dark .divide-\[\#E5E7EB\] > :not([hidden]) ~ :not([hidden]),
+html.dark .divide-gray-50 > :not([hidden]) ~ :not([hidden]),
+html.dark .divide-gray-100 > :not([hidden]) ~ :not([hidden]),
+html.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]),
+html.dark .divide-slate-200 > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--mf-border) !important;
+}
+
+html.dark .bg-blue-50 {
+  background-color: rgb(37 99 235 / 0.18) !important;
+}
+
+html.dark .bg-green-50,
+html.dark .bg-emerald-50 {
+  background-color: rgb(16 185 129 / 0.16) !important;
+}
+
+html.dark .bg-red-50,
+html.dark .bg-red-50\/50 {
+  background-color: rgb(239 68 68 / 0.14) !important;
+}
+
+html.dark .bg-indigo-50 {
+  background-color: rgb(99 102 241 / 0.18) !important;
+}
+
+html.dark .bg-orange-50 {
+  background-color: rgb(249 115 22 / 0.16) !important;
+}
+
+html.dark .bg-purple-50 {
+  background-color: rgb(168 85 247 / 0.18) !important;
+}
+
+html.dark .bg-amber-50,
+html.dark .bg-yellow-50 {
+  background-color: rgb(245 158 11 / 0.16) !important;
+}
+
+html.dark input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+html.dark select,
+html.dark textarea {
+  background-color: var(--mf-card) !important;
+  color: var(--mf-text) !important;
+  border-color: var(--mf-border) !important;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: var(--mf-muted) !important;
+  opacity: 1;
+}
+
+html.dark option {
+  background-color: var(--mf-card);
+  color: var(--mf-text);
+}
+
+html.dark input:disabled,
+html.dark select:disabled,
+html.dark textarea:disabled,
+html.dark button:disabled {
+  opacity: 0.65;
+}
+
+html.dark .shadow-sm,
+html.dark .shadow-lg,
+html.dark .shadow-xl,
+html.dark .shadow-blue-100\/20,
+html.dark .shadow-blue-100\/40 {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4) !important;
 }
 
 /* ซ่อนปุ่ม Show Password ของ Microsoft Edge */
@@ -44,4 +223,13 @@ html {
 button,
 input {
   font: inherit;
+}
+
+.live-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background: #22c55e;
+  flex-shrink: 0;
 }

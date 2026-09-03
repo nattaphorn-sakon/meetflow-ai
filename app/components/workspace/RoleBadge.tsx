@@ -8,14 +8,15 @@ export default function RoleBadge({ role }: Props) {
     Admin: "bg-blue-100 text-blue-700",
     Member: "bg-gray-100 text-gray-700",
   };
+  const label = role.toLowerCase() === "owner" ? "Owner" : "Member";
 
   return (
     <span
       className={`rounded-full px-3 py-1 text-xs font-medium ${
-        styles[role as keyof typeof styles]
+        styles[label as keyof typeof styles]
       }`}
     >
-      {role}
+      {label}
     </span>
   );
 }

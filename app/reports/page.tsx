@@ -7,340 +7,348 @@ import {
   TrendingUp,
   FileText,
   Download,
+  Plus,
+  ChevronDown,
 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useApp } from "@/app/context/AppContext";
+import { api, type ReportsDto } from "@/app/lib/api";
+import GenerateReportModal from "@/app/components/reports/GenerateReportModal";
+import { workspaceNumericId } from "@/app/lib/workspace";
 
-const stats = [
-  {
-    number: "44",
-    title: "Total Meetings",
-    detail: "+18% vs last month",
-    icon: Video,
-    iconClass: "pink",
-  },
-  {
-    number: "28.2h",
-    title: "Total Hours",
-    detail: "avg 38 min/meeting",
-    icon: Clock3,
-    iconClass: "yellow",
-  },
-  {
-    number: "6.2",
-    title: "Participants",
-    detail: "avg per meeting",
-    icon: Users,
-    iconClass: "purple",
-  },
-  {
-    number: "38",
-    title: "AI Summaries",
-    detail: "86% adoption rate",
-    icon: TrendingUp,
-    iconClass: "green",
-  },
-];
+const emptyReports: ReportsDto = {
+  totalMeetings: 0,
+  totalHours: 0,
+  participants: 0,
+  aiSummaries: 0,
+  projectCount: 0,
+  meetingTrend: [
+    { week: "", count: 0 },
+    { week: "", count: 0 },
+    { week: "", count: 0 },
+    { week: "", count: 0 },
+  ],
+  taskStatus: { completed: 0, inProgress: 0, todo: 0 },
+  downloadHistory: [],
+};
 
-const downloads = [
-  {
-    name: "Q4 Roadmap Meeting Summary",
-    date: "Jul 7, 2026",
-    size: "142 KB",
-  },
-  {
-    name: "June Meeting Report",
-    date: "Jul 1, 2026",
-    size: "380 KB",
-  },
-];
+function trendPath(counts: number[]) {
+  const max = Math.max(1, ...counts);
+  const points = counts.map((count, index) => {
+    const x = counts.length === 1 ? 0 : (index / (counts.length - 1)) * 600;
+    const y = 216 - (count / max) * 176;
+    return `${x} ${y}`;
+  });
+  if (points.length === 0) return "M 0 216 L 600 216";
+  return `M ${points.join(" L ")}`;
+}
 
 export default function ReportsPage() {
+  const { projects, workspaces, activeWorkspace, activeWorkspaceId } = useApp();
+  const [projectFilter, setProjectFilter] = useState("All");
+  const [reports, setReports] = useState<ReportsDto>(emptyReports);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [historyTick, setHistoryTick] = useState(0);
+  const [projectMenuOpen, setProjectMenuOpen] = useState(false);
+  const projectMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!projectMenuOpen) return;
+    const onPointer = (event: MouseEvent) => {
+      if (!projectMenuRef.current?.contains(event.target as Node)) {
+        setProjectMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onPointer);
+    return () => document.removeEventListener("mousedown", onPointer);
+  }, [projectMenuOpen]);
+
+  useEffect(() => {
+    setProjectFilter("All");
+    setReports(emptyReports);
+  }, [activeWorkspaceId]);
+
+  useEffect(() => {
+    const workspaceId = workspaceNumericId(activeWorkspace);
+    if (!workspaceId) {
+      setReports(emptyReports);
+      return;
+    }
+    const selected = projects.find(
+      (item) => item.title === projectFilter && item.workspaceId === activeWorkspaceId
+    );
+    let cancelled = false;
+    void api
+      .reports({
+        workspaceId,
+        projectId: projectFilter === "All" ? undefined : selected?.id,
+      })
+      .then((result) => {
+        if (cancelled) return;
+        if (!result.ok || !result.data) {
+          setReports(emptyReports);
+          return;
+        }
+        setReports({
+          ...emptyReports,
+          ...result.data,
+          meetingTrend:
+            result.data.meetingTrend?.length === 4
+              ? result.data.meetingTrend
+              : emptyReports.meetingTrend,
+          taskStatus: result.data.taskStatus ?? emptyReports.taskStatus,
+          downloadHistory: result.data.downloadHistory ?? [],
+        });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeWorkspace, activeWorkspaceId, projectFilter, projects, historyTick]);
+
+  const completed = reports.taskStatus.completed;
+  const inProgress = reports.taskStatus.inProgress;
+  const todo = reports.taskStatus.todo;
+  const taskTotal = completed + inProgress + todo;
+  const completedDeg = taskTotal ? (completed / taskTotal) * 360 : 0;
+  const inProgressDeg = taskTotal ? (inProgress / taskTotal) * 360 : 0;
+  const donutBackground =
+    taskTotal === 0
+      ? "#e5e7eb"
+      : `conic-gradient(#24d47b 0deg ${completedDeg}deg, #4353e8 ${completedDeg}deg ${completedDeg + inProgressDeg}deg, #d8d8d8 ${completedDeg + inProgressDeg}deg 360deg)`;
+  const line = trendPath(reports.meetingTrend.map((item) => item.count));
+  const area = `${line} L 600 260 L 0 260 Z`;
+
+  const stats = [
+    {
+      number: String(reports.totalMeetings),
+      title: "Total Meetings",
+      detail: `${reports.projectCount ?? projects.length} projects`,
+      icon: Video,
+      iconClass: "pink",
+    },
+    {
+      number: `${reports.totalHours}h`,
+      title: "Total Hours",
+      detail: "from meeting duration",
+      icon: Clock3,
+      iconClass: "yellow",
+    },
+    {
+      number: String(reports.participants),
+      title: "Participants",
+      detail: "unique attendees",
+      icon: Users,
+      iconClass: "purple",
+    },
+    {
+      number: String(reports.aiSummaries),
+      title: "AI Summaries",
+      detail: "Generated summaries",
+      icon: TrendingUp,
+      iconClass: "green",
+    },
+  ];
+
+  const projectOptions = useMemo(
+    () => projects.filter((item) => item.workspaceId === activeWorkspaceId),
+    [projects, activeWorkspaceId]
+  );
+
+  const downloadHistoryFile = async (id?: number) => {
+    if (!id) return;
+    const response = await fetch(`/api/reports/history/${id}`, {
+      credentials: "include",
+    });
+    if (!response.ok) return;
+    const blob = await response.blob();
+    const header = response.headers.get("Content-Disposition") || "";
+    const match = header.match(/filename="([^"]+)"/);
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = match?.[1] || "meetflow-report.xlsx";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="reports-page">
-
-      {/* PAGE HEADER */}
       <div className="page-header">
         <div>
           <h1>Reports</h1>
           <p>Meeting analytics and performance insights</p>
         </div>
+        <div className="flex items-center gap-3">
+          <div className="relative" ref={projectMenuRef}>
+            <button
+              type="button"
+              onClick={() => setProjectMenuOpen((open) => !open)}
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-gray-200 px-4 text-sm"
+            >
+              <span>
+                {projectFilter === "All" ? "All projects" : projectFilter}
+              </span>
+              <ChevronDown size={16} strokeWidth={2} className="shrink-0" />
+            </button>
+            {projectMenuOpen ? (
+              <div className="absolute right-0 z-20 mt-1 min-w-full overflow-hidden rounded-2xl border border-gray-200 bg-white py-1 shadow-lg">
+                <button
+                  type="button"
+                  className="block w-full px-4 py-2 text-left text-sm hover:bg-gray-50"
+                  onClick={() => {
+                    setProjectFilter("All");
+                    setProjectMenuOpen(false);
+                  }}
+                >
+                  All projects
+                </button>
+                {projectOptions.map((project) => (
+                  <button
+                    key={project.id}
+                    type="button"
+                    className="block w-full px-4 py-2 text-left text-sm hover:bg-gray-50"
+                    onClick={() => {
+                      setProjectFilter(project.title);
+                      setProjectMenuOpen(false);
+                    }}
+                  >
+                    {project.title}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
+          <button
+            type="button"
+            onClick={() => setModalOpen(true)}
+            className="flex h-11 items-center gap-2 rounded-xl bg-blue-600 px-5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700"
+          >
+            <Plus size={16} strokeWidth={2.5} />
+            Generate Report
+          </button>
+        </div>
       </div>
 
-
-      {/* STAT CARDS */}
       <section className="stats-grid">
-
         {stats.map((stat) => {
           const Icon = stat.icon;
-
           return (
-            <div
-              className="stat-card"
-              key={stat.title}
-            >
+            <div className="stat-card" key={stat.title}>
               <div className={`stat-icon ${stat.iconClass}`}>
-                <Icon
-                  size={20}
-                  strokeWidth={2}
-                />
+                <Icon size={20} strokeWidth={2} />
               </div>
-
-              <div className="stat-number">
-                {stat.number}
-              </div>
-
-              <div className="stat-title">
-                {stat.title}
-              </div>
-
-              <div className={`stat-detail ${stat.iconClass}`}>
-                {stat.detail}
-              </div>
+              <div className="stat-number">{stat.number}</div>
+              <div className="stat-title">{stat.title}</div>
+              <div className={`stat-detail ${stat.iconClass}`}>{stat.detail}</div>
             </div>
           );
         })}
-
       </section>
 
-
-      {/* CHARTS */}
       <section className="chart-row">
-
-        {/* MEETING TREND */}
         <div className="card trend-card">
-
           <h2>Meeting Trend</h2>
-
           <div className="trend-chart">
-
             <div className="y-label y16">16</div>
             <div className="y-label y12">12</div>
             <div className="y-label y8">8</div>
             <div className="y-label y4">4</div>
             <div className="y-label y0">0</div>
-
             <div className="grid-line line16" />
             <div className="grid-line line12" />
             <div className="grid-line line8" />
             <div className="grid-line line4" />
             <div className="grid-line line0" />
-
-            <svg
-              className="trend-svg"
-              viewBox="0 0 600 260"
-              preserveAspectRatio="none"
-            >
+            <svg className="trend-svg" viewBox="0 0 600 260" preserveAspectRatio="none">
               <defs>
-                <linearGradient
-                  id="trendGradient"
-                  x1="0"
-                  y1="0"
-                  x2="0"
-                  y2="1"
-                >
-                  <stop
-                    offset="0%"
-                    stopColor="#8b7cff"
-                    stopOpacity="0.42"
-                  />
-
-                  <stop
-                    offset="100%"
-                    stopColor="#8b7cff"
-                    stopOpacity="0.08"
-                  />
+                <linearGradient id="trendGradient" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#8b7cff" stopOpacity="0.42" />
+                  <stop offset="100%" stopColor="#8b7cff" stopOpacity="0.08" />
                 </linearGradient>
               </defs>
-
-              <path
-                d="
-                  M 0 145
-                  C 75 100, 125 75, 200 80
-                  C 260 82, 300 105, 350 120
-                  C 425 145, 500 125, 600 82
-                  L 600 260
-                  L 0 260
-                  Z
-                "
-                fill="url(#trendGradient)"
-              />
-
-              <path
-                d="
-                  M 0 145
-                  C 75 100, 125 75, 200 80
-                  C 260 82, 300 105, 350 120
-                  C 425 145, 500 125, 600 82
-                "
-                fill="none"
-                stroke="#7768ff"
-                strokeWidth="2.5"
-              />
+              <path d={area} fill="url(#trendGradient)" />
+              <path d={line} fill="none" stroke="#7768ff" strokeWidth="2.5" />
             </svg>
-
-            <div className="x-label x1">W1</div>
-            <div className="x-label x2">W2</div>
-            <div className="x-label x3">W3</div>
-            <div className="x-label x4">W4</div>
-
+            <div className="x-label x1">{reports.meetingTrend[0]?.week || ""}</div>
+            <div className="x-label x2">{reports.meetingTrend[1]?.week || ""}</div>
+            <div className="x-label x3">{reports.meetingTrend[2]?.week || ""}</div>
+            <div className="x-label x4">{reports.meetingTrend[3]?.week || ""}</div>
           </div>
-
         </div>
 
-
-        {/* TASK STATUS */}
         <div className="card task-card">
-
           <h2>Task Status</h2>
-
           <div className="donut-wrapper">
-
-            <div className="donut">
+            <div className="donut" style={{ background: donutBackground }}>
               <div className="donut-inner" />
             </div>
-
           </div>
-
-
-          {/* STATUS LIST */}
-
           <div className="status-list">
-
             <div className="status-row">
-
-              <span
-                className="status-dot"
-                style={{
-                  backgroundColor: "#24d47b",
-                }}
-              />
-
-              <span className="status-label">
-                Completed
-              </span>
-
-              <strong className="status-value">
-                61
-              </strong>
-
+              <span className="status-dot" style={{ backgroundColor: "#24d47b" }} />
+              <span className="status-label">Completed</span>
+              <strong className="status-value">{completed}</strong>
             </div>
-
-
             <div className="status-row">
-
-              <span
-                className="status-dot"
-                style={{
-                  backgroundColor: "#4353e8",
-                }}
-              />
-
-              <span className="status-label">
-                In Progress
-              </span>
-
-              <strong className="status-value">
-                18
-              </strong>
-
+              <span className="status-dot" style={{ backgroundColor: "#4353e8" }} />
+              <span className="status-label">In Progress</span>
+              <strong className="status-value">{inProgress}</strong>
             </div>
-
-
             <div className="status-row">
-
-              <span
-                className="status-dot"
-                style={{
-                  backgroundColor: "#d8d8d8",
-                }}
-              />
-
-              <span className="status-label">
-                To Do
-              </span>
-
-              <strong className="status-value">
-                7
-              </strong>
-
+              <span className="status-dot" style={{ backgroundColor: "#d8d8d8" }} />
+              <span className="status-label">To Do</span>
+              <strong className="status-value">{todo}</strong>
             </div>
-
           </div>
-
         </div>
-
       </section>
 
-
-      {/* DOWNLOAD HISTORY */}
       <section className="card download-card">
-
         <h2>Download History</h2>
-
         <div className="download-list">
-
-          {downloads.map((file) => (
-
-            <div
-              className="download-row"
-              key={file.name}
-            >
-
-              <div className="file-left">
-
-                <div className="file-icon">
-
-                  <FileText
-                    size={20}
-                    strokeWidth={2}
-                  />
-
-                </div>
-
-                <div>
-
-                  <div className="file-name">
-                    {file.name}
+          {reports.downloadHistory.length === 0 ? (
+            <p className="text-sm text-gray-500">No downloads yet</p>
+          ) : (
+            reports.downloadHistory.map((file, index) => (
+              <div className="download-row" key={file.id ?? `${file.name}-${index}`}>
+                <div className="file-left">
+                  <div className="file-icon">
+                    <FileText size={20} strokeWidth={2} />
                   </div>
-
-                  <div className="file-meta">
-                    {file.date} • {file.size}
+                  <div>
+                    <div className="file-name">{file.name}</div>
+                    <div className="file-meta">
+                      {file.date} • {file.size}
+                    </div>
                   </div>
-
                 </div>
-
+                <button
+                  className="download-button"
+                  type="button"
+                  onClick={() => void downloadHistoryFile(file.id)}
+                >
+                  <Download size={15} strokeWidth={2.5} />
+                  Download
+                </button>
               </div>
-
-
-              <button
-                className="download-button"
-                type="button"
-              >
-
-                <Download
-                  size={15}
-                  strokeWidth={2.5}
-                />
-
-                Download
-
-              </button>
-
-            </div>
-
-          ))}
-
+            ))
+          )}
         </div>
-
       </section>
 
+      <GenerateReportModal
+        isOpen={modalOpen}
+        onClose={() => setModalOpen(false)}
+        onExported={() => setHistoryTick((value) => value + 1)}
+      />
 
       {/* PAGE STYLE */}
       <style jsx>{`
 
         .reports-page {
           width: 100%;
-          max-width: 1400px;
-          margin: 0 auto;
           color: #374151;
         }
 
@@ -623,14 +631,6 @@ export default function ReportsPage() {
           width: 146px;
           height: 146px;
           border-radius: 50%;
-
-          background:
-            conic-gradient(
-              #24d47b 0deg 232deg,
-              #4353e8 232deg 299deg,
-              #d8d8d8 299deg 360deg
-            );
-
           position: relative;
         }
 
@@ -785,6 +785,45 @@ export default function ReportsPage() {
             font-size: 12px;
           }
 
+        }
+
+        :global(html.dark) .reports-page {
+          color: var(--mf-muted);
+        }
+
+        :global(html.dark) .page-header h1,
+        :global(html.dark) .stat-number,
+        :global(html.dark) .card h2,
+        :global(html.dark) .status-value,
+        :global(html.dark) .file-name {
+          color: var(--mf-text);
+        }
+
+        :global(html.dark) .page-header p,
+        :global(html.dark) .stat-title,
+        :global(html.dark) .y-label,
+        :global(html.dark) .x-label,
+        :global(html.dark) .status-label,
+        :global(html.dark) .file-meta {
+          color: var(--mf-muted);
+        }
+
+        :global(html.dark) .stat-card,
+        :global(html.dark) .card {
+          background: var(--mf-card);
+          border-color: var(--mf-border);
+        }
+
+        :global(html.dark) .grid-line {
+          border-top-color: var(--mf-border);
+        }
+
+        :global(html.dark) .donut-inner {
+          background: var(--mf-card);
+        }
+
+        :global(html.dark) .download-row {
+          border-color: var(--mf-border);
         }
 
       `}</style>

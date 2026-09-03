@@ -10,10 +10,14 @@ type ProjectHeroProps = {
     tasks: number;
     dueDate: string;
   };
+  onStartMeeting?: () => void;
+  onEdit?: () => void;
+  onDelete?: () => void;
 };
 
 export default function ProjectHero({
   project,
+  onStartMeeting,
 }: ProjectHeroProps) {
   return (
     <div className="rounded-3xl border border-gray-200 bg-white p-8">
@@ -66,7 +70,11 @@ export default function ProjectHero({
             </div>
           </div>
 
-          <button className="flex items-center gap-2 rounded-2xl bg-blue-600 px-6 py-4 text-white hover:bg-blue-700">
+          <button
+            type="button"
+            onClick={onStartMeeting}
+            className="flex items-center gap-2 rounded-2xl bg-blue-600 px-6 py-4 text-white hover:bg-blue-700"
+          >
             <Video size={18} />
             Start Meeting
           </button>

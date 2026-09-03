@@ -1,42 +1,49 @@
+"use client";
+
+import { useApp } from "@/app/context/AppContext";
+import type { Workspace } from "@/app/types";
 import WorkspaceCard from "./WorkspaceCard";
 
-const workspaces = [
-  {
-    name: "Acme Corp",
-    owner: "Owner",
-    plan: "Business plan",
-    members: 24,
-    projects: 12,
-    color: "bg-blue-600",
-    active: true,
-  },
-  {
-    name: "Side Project",
-    owner: "Admin",
-    plan: "Free plan",
-    members: 3,
-    projects: 4,
-    color: "bg-purple-500",
-  },
-  {
-    name: "Personal",
-    owner: "Owner",
-    plan: "Free plan",
-    members: 1,
-    projects: 7,
-    color: "bg-green-500",
-  },
-];
+type WorkspaceMenuProps = {
+  openMenuId: string | null;
+  onToggleMenu: (id: string) => void;
+  onCloseMenu: () => void;
+};
 
-export default function WorkspaceGrid() {
+type WorkspaceCardListProps = WorkspaceMenuProps & {
+  workspaces: Workspace[];
+};
+
+export function WorkspaceCardList({
+  workspaces,
+  openMenuId,
+  onToggleMenu,
+  onCloseMenu,
+}: WorkspaceCardListProps) {
   return (
-    <div className="grid gap-6 xl:grid-cols-3 lg:grid-cols-2 md:grid-cols-1">
+    <div className="grid w-full grid-cols-1 justify-items-stretch gap-6 overflow-visible md:grid-cols-1 lg:grid-cols-2 xl:grid-cols-3">
       {workspaces.map((item) => (
         <WorkspaceCard
-          key={item.name}
-          {...item}
+          key={item.id}
+          id={item.id}
+          name={item.name}
+          owner={item.owner}
+          plan={item.plan}
+          members={item.memberCount}
+          projects={item.projectCount}
+          color={item.color}
+          imageUrl={item.imageUrl}
+          active={item.active}
+          menuOpen={openMenuId === item.id}
+          onToggleMenu={() => onToggleMenu(item.id)}
+          onCloseMenu={onCloseMenu}
         />
       ))}
     </div>
   );
+}
+
+export default function WorkspaceGrid(props: WorkspaceMenuProps) {
+  const { workspaces } = useApp();
+  return <WorkspaceCardList workspaces={workspaces} {...props} />;
 }

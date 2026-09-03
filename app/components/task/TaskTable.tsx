@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Flag } from "lucide-react";
+import UserAvatar from "@/app/components/ui/UserAvatar";
 
 type TaskItem = {
   id: string | number;
@@ -10,6 +11,10 @@ type TaskItem = {
   projectColor: string;
   assigneeInitials: string;
   assigneeColor: string;
+  assigneeUserId?: number | null;
+  assigneeName?: string;
+  assigneeProfileImage?: string | null;
+  assignee?: string;
   priority: "High" | "Medium" | "Low";
   due: string;
   status: "To Do" | "In Progress" | "Done";
@@ -19,97 +24,7 @@ type TaskTableProps = {
   tasks?: TaskItem[];
 };
 
-// ข้อมูลจำลองตั้งต้นตามรูปตัวอย่าง
-const defaultTasks: TaskItem[] = [
-  {
-    id: "1",
-    title: "Design homepage mockup",
-    project: "Q4 Launch",
-    projectColor: "text-blue-600",
-    assigneeInitials: "SJ",
-    assigneeColor: "bg-blue-600",
-    priority: "High",
-    due: "Jul 10",
-    status: "Done",
-  },
-  {
-    id: "2",
-    title: "Review API contracts",
-    project: "Mobile App",
-    projectColor: "text-purple-600",
-    assigneeInitials: "MC",
-    assigneeColor: "bg-purple-600",
-    priority: "High",
-    due: "Jul 11",
-    status: "To Do",
-  },
-  {
-    id: "3",
-    title: "Write unit tests for auth",
-    project: "Mobile App",
-    projectColor: "text-amber-600",
-    assigneeInitials: "JL",
-    assigneeColor: "bg-amber-500",
-    priority: "Medium",
-    due: "Jul 12",
-    status: "In Progress",
-  },
-  {
-    id: "4",
-    title: "Update design tokens",
-    project: "Design System",
-    projectColor: "text-emerald-600",
-    assigneeInitials: "EW",
-    assigneeColor: "bg-emerald-500",
-    priority: "Low",
-    due: "Jul 14",
-    status: "To Do",
-  },
-  {
-    id: "5",
-    title: "Setup CI/CD pipeline",
-    project: "Q4 Launch",
-    projectColor: "text-purple-600",
-    assigneeInitials: "MC",
-    assigneeColor: "bg-purple-600",
-    priority: "High",
-    due: "Jul 11",
-    status: "In Progress",
-  },
-  {
-    id: "6",
-    title: "User testing session prep",
-    project: "Q4 Launch",
-    projectColor: "text-pink-600",
-    assigneeInitials: "PP",
-    assigneeColor: "bg-pink-500",
-    priority: "Medium",
-    due: "Jul 15",
-    status: "To Do",
-  },
-  {
-    id: "7",
-    title: "SEO audit and fixes",
-    project: "Marketing",
-    projectColor: "text-blue-600",
-    assigneeInitials: "SJ",
-    assigneeColor: "bg-blue-600",
-    priority: "Low",
-    due: "Jul 20",
-    status: "Done",
-  },
-  {
-    id: "8",
-    title: "API Documentation",
-    project: "API Docs",
-    projectColor: "text-emerald-600",
-    assigneeInitials: "EW",
-    assigneeColor: "bg-emerald-500",
-    priority: "Medium",
-    due: "Jul 18",
-    status: "In Progress",
-  },
-];
+const defaultTasks: TaskItem[] = [];
 
 export default function TaskTable({ tasks = defaultTasks }: TaskTableProps) {
   const getFlagColor = (priority: string) => {
@@ -177,11 +92,14 @@ export default function TaskTable({ tasks = defaultTasks }: TaskTableProps) {
 
               {/* Assignee Avatar */}
               <td className="px-6 py-4">
-                <div
-                  className={`flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-bold text-white ${task.assigneeColor}`}
-                >
-                  {task.assigneeInitials}
-                </div>
+                <UserAvatar
+                  userId={task.assigneeUserId}
+                  src={task.assigneeProfileImage}
+                  name={task.assigneeName ?? task.assignee}
+                  email={task.assigneeName ?? task.assignee}
+                  initials={task.assigneeInitials}
+                  className="flex h-6 w-6 items-center justify-center overflow-hidden rounded-full text-[10px] font-bold text-white"
+                />
               </td>
 
               {/* Priority Flag */}

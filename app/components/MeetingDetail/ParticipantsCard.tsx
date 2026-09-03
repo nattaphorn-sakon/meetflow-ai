@@ -1,7 +1,9 @@
-import { meetings } from "@/app/data/meetings";
+import type { Meeting } from "@/app/types";
+import UserAvatar from "@/app/components/ui/UserAvatar";
+import { LivePersonLabel } from "@/app/components/ui/LivePersonLabel";
 
 type ParticipantsCardProps = {
-  meeting: (typeof meetings)[number];
+  meeting: Meeting;
 };
 
 export default function ParticipantsCard({
@@ -11,7 +13,7 @@ export default function ParticipantsCard({
     <div className="rounded-3xl border border-gray-200 bg-white p-6">
 
       <h2 className="mb-6 text-2xl font-semibold">
-        Participants
+        {meeting.members.length} Participants
       </h2>
 
       <div className="space-y-4">
@@ -19,20 +21,22 @@ export default function ParticipantsCard({
         {meeting.members.map((member) => (
 
           <div
-            key={member.initials}
+            key={member.userId ?? member.email ?? member.initials}
             className="flex items-center gap-4"
           >
 
-            <div
-              className={`flex h-12 w-12 items-center justify-center rounded-full font-semibold text-white ${member.color}`}
-            >
-              {member.initials}
-            </div>
+            <UserAvatar
+              src={member.profileImage}
+              userId={member.userId}
+              email={member.email}
+              name={member.name}
+              className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-full font-semibold text-white"
+            />
 
             <div>
 
               <p className="font-medium">
-                {member.initials}
+                <LivePersonLabel userId={member.userId} name={member.name ?? member.initials} email={member.email} />
               </p>
 
               <p className="text-sm text-gray-500">

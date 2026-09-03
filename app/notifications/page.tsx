@@ -1,132 +1,248 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+
+import { useApp } from "@/app/context/AppContext";
+import { useAuth } from "@/app/context/AuthContext";
+import { useToast } from "@/app/components/ui/Toast";
+import ConfirmDialog from "@/app/components/ui/ConfirmDialog";
+import NotificationCard from "@/app/components/notifications/NotificationCard";
+import NotificationDetailModal from "@/app/components/notifications/NotificationDetailModal";
+import type { NotificationItem } from "@/app/types";
+import { api, type NotificationDetailDto } from "@/app/lib/api";
 import {
-  UserPlus,
-  CheckSquare,
-  Clock,
-  Bell,
-  Users,
-  Video,
-} from "lucide-react";
+  isMeetingInvitationNotification,
+  isPendingWorkspaceInvitation,
+  meetingIdFromNotification,
+  notificationClickIntent,
+} from "@/app/lib/notification-actions";
+import { NOTIFICATION_TYPES } from "@/lib/notification-types";
 
-interface NotificationItem {
-  id: string;
-  title: string;
-  desc: string;
-  time: string;
-  isUnread: boolean;
-  type: "meeting" | "task" | "clock" | "bell" | "workspace" | "recap";
-}
-
-const initialNotifications: NotificationItem[] = [
-  {
-    id: "1",
-    title: "Meeting Invitation",
-    desc: "Sarah Johnson invited you to Q4 Strategy Planning",
-    time: "5 min ago",
-    isUnread: true,
-    type: "meeting",
-  },
-  {
-    id: "2",
-    title: "Task Assigned",
-    desc: "Setup CI/CD pipeline assigned to you by Sarah Johnson",
-    time: "1 hr ago",
-    isUnread: true,
-    type: "task",
-  },
-  {
-    id: "3",
-    title: "Meeting Reminder",
-    desc: "Design Review Sprint 12 starts in 30 minutes",
-    time: "30 min ago",
-    isUnread: true,
-    type: "clock",
-  },
-  {
-    id: "4",
-    title: "Deadline Reminder",
-    desc: "Mobile App v2 deadline is in 6 days (Jul 15)",
-    time: "2 hr ago",
-    isUnread: false,
-    type: "bell",
-  },
-  {
-    id: "5",
-    title: "Workspace Invitation",
-    desc: "James Lee invited you to join Side Project workspace",
-    time: "3 hr ago",
-    isUnread: false,
-    type: "workspace",
-  },
-  {
-    id: "6",
-    title: "Task Completed",
-    desc: "Priya Patel completed Design homepage mockup",
-    time: "4 hr ago",
-    isUnread: false,
-    type: "task",
-  },
-  {
-    id: "7",
-    title: "Meeting Recap",
-    desc: "AI summary for Q4 Product Roadmap is ready",
-    time: "5 hr ago",
-    isUnread: false,
-    type: "recap",
-  },
-];
+type BusyKind = "accept" | "decline";
 
 export default function NotificationsPage() {
+  const router = useRouter();
+  const { user } = useAuth();
+  const {
+    notifications,
+    unreadCount,
+    markNotificationRead,
+    markAllNotificationsRead,
+    clearNotifications,
+    ensureActiveWorkspace,
+    acceptWorkspaceInvitation,
+    declineWorkspaceInvitation,
+    workspaces,
+  } = useApp();
+  const { showToast } = useToast();
   const [filter, setFilter] = useState<"all" | "unread">("all");
-  const [notifications, setNotifications] = useState<NotificationItem[]>(initialNotifications);
+  const [busy, setBusy] = useState<{ invitationId: number; kind: BusyKind } | null>(
+    null
+  );
+  const [clearOpen, setClearOpen] = useState(false);
+  const [detail, setDetail] = useState<NotificationDetailDto | null>(null);
+  const clickLock = useRef(false);
 
-  const unreadCount = notifications.filter((item) => item.isUnread).length;
+  const timezone = user?.timezone || "Asia/Bangkok";
 
   const filteredNotifications = notifications.filter((item) => {
     if (filter === "unread") return item.isUnread;
     return true;
   });
 
-  // คลิกที่การ์ดเพื่อมาร์กเป็นอ่านแล้ว
-  const markAsRead = (id: string) => {
-    setNotifications((prev) =>
-      prev.map((item) =>
-        item.id === id ? { ...item, isUnread: false } : item
-      )
-    );
+  const fallbackDetail = (item: NotificationItem): NotificationDetailDto => ({
+    notification_id: Number(item.id),
+    title: item.title,
+    description: item.desc,
+    is_read: true,
+    type: item.eventType || item.type,
+    link: item.link ?? null,
+    created_at: item.time,
+    actor_user_id: item.actorUserId,
+    actor_name: item.actorName,
+    actor_image: item.actorImage,
+    workspace_id: item.workspaceId,
+    workspace_name: item.workspaceName,
+    project_id: item.projectId,
+    meeting_id: item.meetingId,
+    task_id: item.taskId,
+    invitation_id: item.invitationId,
+    invitation_status: item.invitationStatus,
+    invitation_created_at: item.invitationCreatedAt,
+    invitation_responded_at: item.invitationRespondedAt,
+    invitation: item.invitationId
+      ? {
+          invitation_id: item.invitationId,
+          status: item.invitationStatus || "pending",
+          responded_at: item.invitationRespondedAt ?? null,
+          created_at: item.invitationCreatedAt ?? null,
+        }
+      : null,
+    actor: item.actorUserId
+      ? {
+          user_id: item.actorUserId,
+          full_name: item.actorName || "Someone",
+          profile_image: item.actorImage ?? null,
+        }
+      : null,
+    workspace: item.workspaceId
+      ? {
+          workspace_id: item.workspaceId,
+          name: item.workspaceName || "Workspace",
+          accessible: workspaces.some((ws) => ws.dbId === item.workspaceId),
+        }
+      : null,
+    project: item.projectId
+      ? {
+          project_id: item.projectId,
+          name: item.projectName || "Project",
+          accessible: false,
+        }
+      : null,
+    meeting: item.meetingId
+      ? {
+          meeting_id: item.meetingId,
+          name: item.meetingTitle || "Meeting",
+          accessible: true,
+        }
+      : null,
+    task: item.taskId
+      ? {
+          task_id: item.taskId,
+          name: item.taskTitle || "Task",
+          accessible: false,
+        }
+      : null,
+    unavailable: null,
+  });
+
+  const loadDetail = async (item: NotificationItem) => {
+    const result = await api.notification(Number(item.id));
+    if (result.ok && result.data) return result.data;
+    return fallbackDetail(item);
   };
 
-  // เรนเดอร์ไอคอนและสีประจำการ์ด
-  const renderIcon = (type: NotificationItem["type"]) => {
-    switch (type) {
-      case "meeting":
-        return <UserPlus size={16} color="#8b5cf6" />;
-      case "task":
-        return <CheckSquare size={16} color="#eab308" />;
-      case "clock":
-        return <Clock size={16} color="#a16207" />;
-      case "bell":
-        return <Bell size={16} color="#f97316" />;
-      case "workspace":
-        return <Users size={16} color="#8b5cf6" />;
-      case "recap":
-        return <Video size={16} color="#3b82f6" />;
-      default:
-        return <Bell size={16} color="#6b7280" />;
+  const goIntent = async (
+    record: NotificationDetailDto,
+    href: string,
+    workspaceId: number | null
+  ) => {
+    if (workspaceId) {
+      const switched = await ensureActiveWorkspace(workspaceId);
+      if (!switched) {
+        setDetail({
+          ...record,
+          unavailable: "This item is no longer available.",
+        });
+        return;
+      }
+    }
+    setDetail(null);
+    router.push(href);
+  };
+
+  const applyIntent = async (record: NotificationDetailDto) => {
+    const intent = notificationClickIntent(record);
+    if (intent.kind === "invite-modal" || intent.kind === "history-modal") {
+      setDetail(record);
+      return;
+    }
+    if (intent.kind === "workspace") {
+      await goIntent(record, "/workspace", intent.workspaceId);
+      return;
+    }
+    if (intent.kind === "project") {
+      await goIntent(record, `/projects/${intent.projectId}`, intent.workspaceId);
+      return;
+    }
+    if (intent.kind === "meeting") {
+      await goIntent(record, `/meetings/${intent.meetingId}`, intent.workspaceId);
+      return;
+    }
+    await goIntent(record, `/tasks/${intent.taskId}`, intent.workspaceId);
+  };
+
+  const joinMeetingRoom = async (item: NotificationItem) => {
+    const meetingId = item.meetingId ?? meetingIdFromNotification(item);
+    if (!meetingId) return;
+    if (item.isUnread) void markNotificationRead(item.id);
+    if (item.workspaceId) {
+      const switched = await ensureActiveWorkspace(item.workspaceId);
+      if (!switched) {
+        showToast("This meeting is no longer available.", "error");
+        return;
+      }
+    }
+    router.push(`/meetings/${meetingId}/room`);
+  };
+
+  const activate = async (item: NotificationItem) => {
+    if (clickLock.current) return;
+    clickLock.current = true;
+    void markNotificationRead(item.id);
+    try {
+      const meetingId = item.meetingId ?? meetingIdFromNotification(item);
+      if (isMeetingInvitationNotification(item) && meetingId) {
+        await goIntent(
+          fallbackDetail(item),
+          `/meetings/${meetingId}`,
+          item.workspaceId ?? null
+        );
+        return;
+      }
+      const record = await loadDetail(item);
+      await applyIntent(record);
+    } finally {
+      clickLock.current = false;
+    }
+  };
+
+  const primaryFor = (item: NotificationDetailDto) => {
+    if (isPendingWorkspaceInvitation(item)) return null;
+    if (item.unavailable) return null;
+    if (
+      item.type === NOTIFICATION_TYPES.workspaceInvitation &&
+      item.workspace?.accessible
+    ) {
+      return "View Workspace";
+    }
+    return null;
+  };
+
+  const goPrimary = async (item: NotificationDetailDto) => {
+    await applyIntent(item);
+  };
+
+  const respond = async (invitationId: number, kind: BusyKind) => {
+    if (busy) return;
+    setBusy({ invitationId, kind });
+    const error =
+      kind === "accept"
+        ? await acceptWorkspaceInvitation(invitationId)
+        : await declineWorkspaceInvitation(invitationId);
+    setBusy(null);
+    if (error) {
+      showToast(error, "error");
+      return;
+    }
+    showToast(
+      kind === "accept" ? "Invitation accepted" : "Invitation declined",
+      kind === "accept" ? "success" : "info"
+    );
+    if (detail && detail.invitation_id === invitationId) {
+      const next = await api.notification(detail.notification_id);
+      if (next.ok && next.data) setDetail(next.data);
     }
   };
 
   return (
     <div className="notifications-container">
-      {/* PAGE HEADER */}
       <div className="page-header">
         <h1>Notifications</h1>
         <p>{unreadCount} unread</p>
       </div>
 
-      {/* FILTER BUTTONS */}
       <div className="filter-buttons">
         <button
           className={`filter-btn ${filter === "all" ? "active" : ""}`}
@@ -142,165 +258,101 @@ export default function NotificationsPage() {
         >
           Unread ({unreadCount})
         </button>
+        <button
+          className="filter-btn"
+          type="button"
+          onClick={markAllNotificationsRead}
+        >
+          Mark all as read
+        </button>
+        <button
+          className="filter-btn"
+          type="button"
+          onClick={() => setClearOpen(true)}
+        >
+          Clear history
+        </button>
       </div>
 
-      {/* NOTIFICATIONS LIST */}
       <div className="notifications-list">
+        {filteredNotifications.length === 0 && (
+          <p style={{ color: "#6b7280", fontSize: 13 }}>No notifications yet.</p>
+        )}
         {filteredNotifications.map((item) => (
-          <div
+          <NotificationCard
             key={item.id}
-            className={`notification-card ${item.isUnread ? "unread" : ""}`}
-            onClick={() => markAsRead(item.id)}
-          >
-            <div className={`icon-wrapper ${item.type}`}>
-              {renderIcon(item.type)}
-            </div>
-
-            <div className="card-content">
-              <div className="card-title-row">
-                <span className="card-title">{item.title}</span>
-                {item.isUnread && <span className="unread-dot" />}
-              </div>
-              <p className="card-desc">{item.desc}</p>
-              <span className="card-time">{item.time}</span>
-            </div>
-          </div>
+            item={item}
+            busyKind={
+              item.invitationId && busy?.invitationId === item.invitationId
+                ? busy.kind
+                : null
+            }
+            onActivate={() => void activate(item)}
+            onAccept={() => {
+              if (!item.invitationId) return;
+              void respond(item.invitationId, "accept");
+            }}
+            onDecline={() => {
+              if (!item.invitationId) return;
+              void respond(item.invitationId, "decline");
+            }}
+            onJoin={() => void joinMeetingRoom(item)}
+          />
         ))}
       </div>
 
-      {/* STYLES (MATCHING EXACT DESIGN) */}
+      <NotificationDetailModal
+        open={Boolean(detail)}
+        detail={detail}
+        busyKind={
+          detail?.invitation_id && busy?.invitationId === detail.invitation_id
+            ? busy.kind
+            : null
+        }
+        timezone={timezone}
+        onClose={() => setDetail(null)}
+        onAccept={() => {
+          if (!detail?.invitation_id) return;
+          void respond(detail.invitation_id, "accept");
+        }}
+        onDecline={() => {
+          if (!detail?.invitation_id) return;
+          void respond(detail.invitation_id, "decline");
+        }}
+        onPrimary={detail ? () => void goPrimary(detail) : undefined}
+        primaryLabel={detail ? primaryFor(detail) : null}
+      />
+
+      <ConfirmDialog
+        isOpen={clearOpen}
+        onClose={() => setClearOpen(false)}
+        onConfirm={() => void clearNotifications()}
+        title="Clear notification history?"
+        message="This will permanently remove your notifications."
+        confirmLabel="Clear"
+        cancelLabel="Cancel"
+      />
+
       <style jsx>{`
-        .notifications-container {
-          max-width: 820px;
-        }
+        .notifications-container { width: 100%; }
+        .page-header h1 { font-size: 20px; font-weight: 700; color: #111827; margin: 0 0 4px 0; }
+        .page-header p { font-size: 13px; color: #6b7280; margin: 0 0 20px 0; }
+        .filter-buttons { display: flex; gap: 10px; margin-bottom: 24px; flex-wrap: wrap; }
+        .filter-btn { padding: 7px 20px; border-radius: 20px; font-size: 13px; font-weight: 500; border: 1px solid #e5e7eb; background: #ffffff; color: #374151; cursor: pointer; }
+        .filter-btn.active { background-color: #3b52f6; color: #ffffff; border-color: #3b52f6; font-weight: 600; }
+        .notifications-list { display: flex; flex-direction: column; gap: 12px; }
 
-        .page-header h1 {
-          font-size: 20px;
-          font-weight: 700;
-          color: #111827;
-          margin: 0 0 4px 0;
+        :global(html.dark) .page-header h1 { color: var(--mf-text); }
+        :global(html.dark) .page-header p { color: var(--mf-muted); }
+        :global(html.dark) .filter-btn {
+          background: var(--mf-card);
+          border-color: var(--mf-border);
+          color: var(--mf-text);
         }
-
-        .page-header p {
-          font-size: 13px;
-          color: #6b7280;
-          margin: 0 0 20px 0;
-        }
-
-        /* FILTER BUTTONS */
-        .filter-buttons {
-          display: flex;
-          gap: 10px;
-          margin-bottom: 24px;
-        }
-
-        .filter-btn {
-          padding: 7px 20px;
-          border-radius: 20px;
-          font-size: 13px;
-          font-weight: 500;
-          border: 1px solid #e5e7eb;
-          background: #ffffff;
-          color: #374151;
-          cursor: pointer;
-          transition: all 150ms ease;
-        }
-
-        .filter-btn.active {
+        :global(html.dark) .filter-btn.active {
           background-color: #3b52f6;
           color: #ffffff;
           border-color: #3b52f6;
-          font-weight: 600;
-        }
-
-        .filter-btn:hover:not(.active) {
-          background-color: #f9fafb;
-        }
-
-        /* NOTIFICATIONS LIST */
-        .notifications-list {
-          display: flex;
-          flex-direction: column;
-          gap: 12px;
-        }
-
-        .notification-card {
-          background: #ffffff;
-          border: 1px solid #e5e7eb;
-          border-radius: 12px;
-          padding: 16px;
-          display: flex;
-          gap: 14px;
-          cursor: pointer;
-          transition: all 150ms ease;
-        }
-
-        /* UNREAD CARD STYLING (พาสเทลสีฟ้าตามภาพ) */
-        .notification-card.unread {
-          background-color: #f4f7ff;
-          border-color: #c7d2fe;
-        }
-
-        .notification-card:hover {
-          box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
-        }
-
-        .icon-wrapper {
-          width: 32px;
-          height: 32px;
-          border-radius: 50%;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          flex-shrink: 0;
-          margin-top: 2px;
-        }
-
-        .icon-wrapper.meeting { background-color: #f3e8ff; }
-        .icon-wrapper.task { background-color: #fef9c3; }
-        .icon-wrapper.clock { background-color: #fef3c7; }
-        .icon-wrapper.bell { background-color: #ffedd5; }
-        .icon-wrapper.workspace { background-color: #f3e8ff; }
-        .icon-wrapper.recap { background-color: #dbeafe; }
-
-        .card-content {
-          display: flex;
-          flex-direction: column;
-          gap: 2px;
-          flex-grow: 1;
-        }
-
-        .card-title-row {
-          display: flex;
-          align-items: center;
-          gap: 8px;
-        }
-
-        .card-title {
-          font-size: 14px;
-          font-weight: 700;
-          color: #111827;
-        }
-
-        .unread-dot {
-          width: 8px;
-          height: 8px;
-          background-color: #3b82f6;
-          border-radius: 50%;
-          display: inline-block;
-        }
-
-        .card-desc {
-          margin: 0;
-          font-size: 13px;
-          color: #6b7280;
-          line-height: 1.4;
-        }
-
-        .card-time {
-          font-size: 11px;
-          color: #9ca3af;
-          margin-top: 4px;
         }
       `}</style>
     </div>

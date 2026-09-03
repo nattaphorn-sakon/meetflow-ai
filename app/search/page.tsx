@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Search,
   Clock,
@@ -10,27 +10,27 @@ import {
   CheckSquare,
   ArrowRight,
 } from "lucide-react";
+import { useApp } from "@/app/context/AppContext";
+import { api } from "@/app/lib/api";
+import { workspaceNumericId } from "@/app/lib/workspace";
 
-const recentSearches = ["Q4 Product", "Design System", "CI/CD pipeline"];
+const RECENT_SEARCHES_KEY = "meetflow.recent-searches";
 
 const categories = [
   {
     title: "All Projects",
-    count: "24 items",
     icon: Folder,
     iconClass: "blue",
     filterType: "Projects",
   },
   {
     title: "All Meetings",
-    count: "142 items",
     icon: Video,
     iconClass: "purple",
     filterType: "Meetings",
   },
   {
     title: "All Tasks",
-    count: "88 items",
     icon: CheckSquare,
     iconClass: "yellow",
     filterType: "Tasks",
@@ -39,16 +39,113 @@ const categories = [
 
 export default function SearchPage() {
   const router = useRouter();
+  const { projects, meetings, tasks, directory, activeWorkspace } = useApp();
   const [activeTab, setActiveTab] = useState("All");
-  const [searchQuery, setSearchQuery] = useState("");
+  const searchParams = useSearchParams();
+  const [searchQuery, setSearchQuery] = useState(searchParams.get("q") ?? "");
+  const [recentSearches, setRecentSearches] = useState<string[]>([]);
+  const [serverHits, setServerHits] = useState<
+    { type: "Projects" | "Meetings" | "Tasks"; title: string; href: string }[]
+  >([]);
 
-  // ฟังก์ชันเมื่อกดค้นหา หรือกด Recent Tag
-  const handleSearch = (term: string) => {
-    setSearchQuery(term);
-    // หากค้นหาเกี่ยวกับ report ให้ส่งต่อไปยังหน้า /reports พร้อม query
-    if (term.toLowerCase().includes("report") || term.toLowerCase().includes("summary")) {
-      router.push(`/reports?search=${encodeURIComponent(term)}`);
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(RECENT_SEARCHES_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(parsed)) {
+        setRecentSearches(
+          parsed.filter((item): item is string => typeof item === "string").slice(0, 8)
+        );
+      }
+    } catch {
+      setRecentSearches([]);
     }
+  }, []);
+
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (!q) {
+      setServerHits([]);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void api.search(q, workspaceNumericId(activeWorkspace)).then((result) => {
+        if (!result.ok || !result.data) return;
+        setServerHits([
+          ...result.data.projects.map((item) => ({
+            type: "Projects" as const,
+            title: item.title,
+            href: `/projects/${item.id}`,
+          })),
+          ...result.data.meetings.map((item) => ({
+            type: "Meetings" as const,
+            title: item.title,
+            href: `/meetings/${item.id}`,
+          })),
+          ...result.data.tasks.map((item) => ({
+            type: "Tasks" as const,
+            title: item.title,
+            href: `/tasks/${item.id}`,
+          })),
+        ]);
+      });
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery, activeWorkspace]);
+
+  const results = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [];
+    const projectHits = projects
+      .filter((item) => `${item.title} ${item.description}`.toLowerCase().includes(q))
+      .map((item) => ({
+        type: "Projects" as const,
+        title: item.title,
+        href: `/projects/${item.id}`,
+      }));
+    const meetingHits = meetings
+      .filter((item) => `${item.title} ${item.project}`.toLowerCase().includes(q))
+      .map((item) => ({
+        type: "Meetings" as const,
+        title: item.title,
+        href: `/meetings/${item.id}`,
+      }));
+    const taskHits = tasks
+      .filter((item) => `${item.title} ${item.assignee}`.toLowerCase().includes(q))
+      .map((item) => ({
+        type: "Tasks" as const,
+        title: item.title,
+        href: `/tasks/${item.id}`,
+      }));
+    const memberHits = directory
+      .filter((item) => `${item.name} ${item.email}`.toLowerCase().includes(q))
+      .map((item) => ({
+        type: "Members" as const,
+        title: item.name,
+        href: "/workspace",
+      }));
+    return [...projectHits, ...meetingHits, ...taskHits, ...memberHits]
+      .concat(serverHits)
+      .filter((item, index, list) => list.findIndex((row) => row.href === item.href) === index)
+      .filter((item) => activeTab === "All" || item.type === activeTab);
+  }, [activeTab, directory, meetings, projects, searchQuery, serverHits, tasks]);
+
+  const handleSearch = (term: string) => {
+    const q = term.trim();
+    setSearchQuery(q);
+    if (!q) return;
+    setRecentSearches((current) => {
+      const next = [q, ...current.filter((item) => item.toLowerCase() !== q.toLowerCase())].slice(
+        0,
+        8
+      );
+      try {
+        window.localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
   };
 
   return (
@@ -88,6 +185,28 @@ export default function SearchPage() {
         ))}
       </div>
 
+      {searchQuery.trim() && (
+        <section className="card recent-card" style={{ marginBottom: 24 }}>
+          <div className="recent-header">Results</div>
+          <div className="recent-tags" style={{ flexDirection: "column", alignItems: "stretch" }}>
+            {results.length === 0 && (
+              <p style={{ color: "#6b7280", fontSize: 13 }}>No matching results.</p>
+            )}
+            {results.map((item) => (
+              <button
+                key={`${item.type}-${item.href}-${item.title}`}
+                type="button"
+                className="tag-pill"
+                style={{ textAlign: "left" }}
+                onClick={() => router.push(item.href)}
+              >
+                {item.type}: {item.title}
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* RECENT SEARCHES CARD */}
       <section className="card recent-card">
         <div className="recent-header">
@@ -96,16 +215,20 @@ export default function SearchPage() {
         </div>
 
         <div className="recent-tags">
-          {recentSearches.map((term) => (
-            <button
-              key={term}
-              className="tag-pill"
-              onClick={() => handleSearch(term)}
-              type="button"
-            >
-              {term}
-            </button>
-          ))}
+          {recentSearches.length === 0 ? (
+            <p style={{ color: "#6b7280", fontSize: 13 }}>No recent searches.</p>
+          ) : (
+            recentSearches.map((term) => (
+              <button
+                key={term}
+                className="tag-pill"
+                onClick={() => handleSearch(term)}
+                type="button"
+              >
+                {term}
+              </button>
+            ))
+          )}
         </div>
       </section>
 
@@ -135,7 +258,13 @@ export default function SearchPage() {
               </div>
 
               <div className="category-title">{cat.title}</div>
-              <div className="category-count">{cat.count}</div>
+              <div className="category-count">
+                {cat.filterType === "Projects"
+                  ? `${projects.length} items`
+                  : cat.filterType === "Meetings"
+                    ? `${meetings.length} items`
+                    : `${tasks.length} items`}
+              </div>
             </div>
           );
         })}
@@ -163,8 +292,6 @@ export default function SearchPage() {
       <style jsx>{`
         .search-page {
           width: 100%;
-          max-width: 1400px;
-          margin: 0 auto;
           color: #374151;
         }
 
@@ -435,6 +562,63 @@ export default function SearchPage() {
             flex-direction: column;
             align-items: flex-start;
           }
+        }
+
+        :global(html.dark) .search-page {
+          color: var(--mf-muted);
+        }
+
+        :global(html.dark) .page-header h1,
+        :global(html.dark) .category-title,
+        :global(html.dark) .reports-link-content h3 {
+          color: var(--mf-text);
+        }
+
+        :global(html.dark) .page-header p,
+        :global(html.dark) .category-count,
+        :global(html.dark) .reports-link-content p,
+        :global(html.dark) .recent-header {
+          color: var(--mf-muted);
+        }
+
+        :global(html.dark) .search-page :global(.search-icon) {
+          color: var(--mf-muted);
+        }
+
+        :global(html.dark) .search-input,
+        :global(html.dark) .card,
+        :global(html.dark) .pill-btn {
+          background: var(--mf-card);
+          border-color: var(--mf-border);
+          color: var(--mf-text);
+        }
+
+        :global(html.dark) .search-input::placeholder {
+          color: var(--mf-muted);
+        }
+
+        :global(html.dark) .pill-btn:hover {
+          background: var(--mf-subtle);
+        }
+
+        :global(html.dark) .pill-btn.active {
+          background: #4353e8;
+          border-color: #4353e8;
+          color: #ffffff;
+        }
+
+        :global(html.dark) .tag-pill {
+          background: var(--mf-subtle);
+          color: var(--mf-text);
+        }
+
+        :global(html.dark) .tag-pill:hover {
+          background: #475569;
+          color: var(--mf-text);
+        }
+
+        :global(html.dark) .reports-link-card {
+          background: var(--mf-card);
         }
       `}</style>
     </div>

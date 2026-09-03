@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { SlidersHorizontal, Shield, Bot, Bell } from 'lucide-react';
+import { useToast } from '@/app/components/ui/Toast';
 
 export default function AdminSettingsPage() {
   // General System Controls
@@ -23,8 +24,9 @@ export default function AdminSettingsPage() {
   const [emailNotifications, setEmailNotifications] = useState(true);
   const [systemAlerts, setSystemAlerts] = useState(true);
 
+  const { showToast } = useToast();
   const handleSaveChanges = () => {
-    alert('Settings updated successfully!');
+    showToast('Settings updated successfully!');
   };
 
   return (

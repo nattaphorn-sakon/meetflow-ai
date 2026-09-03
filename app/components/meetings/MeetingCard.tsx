@@ -1,9 +1,18 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useRealtime } from "@/app/context/RealtimeContext";
+import { useApp } from "@/app/context/AppContext";
+import { useClockTime } from "@/app/hooks/useClockTime";
+import UserAvatar from "@/app/components/ui/UserAvatar";
+import { formatMeetingDate } from "@/app/lib/time";
+import { meetingLifecycle } from "@/app/lib/meeting-status";
+import MeetingLifecycleBadge from "./MeetingLifecycleBadge";
 import {
   Calendar,
   Clock3,
+  User,
   Users,
   Video,
   Sparkles,
@@ -22,6 +31,10 @@ type MeetingCardProps = {
   members: {
     initials: string;
     color: string;
+    name?: string;
+    email?: string;
+    userId?: number;
+    profileImage?: string | null;
   }[];
 };
 
@@ -34,9 +47,27 @@ export default function MeetingCard({
   people,
   project,
   ai,
-  status,
   members,
+  status,
 }: MeetingCardProps) {
+  const router = useRouter();
+  const { updateMeeting } = useApp();
+  const formatTime = useClockTime();
+  const { presenceByMeetingId } = useRealtime();
+  const lookupKey = String(Number(id));
+  const liveCount = presenceByMeetingId[lookupKey] ?? 0;
+  const life = meetingLifecycle(status);
+  const isLive = life === "IN_PROGRESS";
+  const isEnded = life === "ENDED";
+  const actionLabel = isEnded ? "Resume Meeting" : "Join";
+  console.log("[OP CARD]", {
+    meetingDatabaseId: id,
+    meetingTitle: title,
+    lookupKey,
+    liveCount,
+    isLive,
+  });
+
  return (
   <Link href={`/meetings/${id}`} className="block">
     <div className="rounded-3xl border border-gray-200 bg-white p-6 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-lg">
@@ -57,6 +88,8 @@ export default function MeetingCard({
                 {title}
               </h3>
 
+              {isLive ? <MeetingLifecycleBadge status={status} /> : null}
+
               {ai && (
                 <span className="flex items-center gap-1 rounded-full bg-blue-100 px-3 py-1 text-xs font-medium text-blue-600">
                   <Sparkles size={12} />
@@ -71,7 +104,8 @@ export default function MeetingCard({
               <div className="flex items-center gap-2">
                 <Calendar size={15} />
                 <span>
-                  {date}, {time}
+                  {[formatMeetingDate(date), formatTime(time)].filter(Boolean).join(", ") ||
+                    "Date TBD"}
                 </span>
               </div>
 
@@ -99,21 +133,54 @@ export default function MeetingCard({
         <div className="flex items-center gap-6">
 
           <div className="flex -space-x-2">
-            {members.map((member) => (
-              <div
-                key={member.initials}
-                className={`flex h-10 w-10 items-center justify-center rounded-full border-2 border-white text-sm font-semibold text-white ${member.color}`}
-              >
-                {member.initials}
-              </div>
+            {members.map((member, index) => (
+              <UserAvatar
+                key={`${member.userId ?? member.email ?? member.initials}-${index}`}
+                src={member.profileImage}
+                userId={member.userId}
+                email={member.email}
+                name={member.name}
+                initials={member.initials}
+                className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full border-2 border-white text-sm font-semibold text-white"
+              />
             ))}
           </div>
 
-          {status === "Upcoming" && (
-            <button className="rounded-full bg-blue-600 px-6 py-2 font-medium text-white hover:bg-blue-700">
-              Join
+          <div className="flex flex-col items-end">
+            <button
+              type="button"
+              onClick={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                void (async () => {
+                  if (life !== "IN_PROGRESS") {
+                    await updateMeeting(id, { status: "In Progress" });
+                  }
+                  router.push(`/meetings/${id}/room`);
+                })();
+              }}
+              className={
+                isLive
+                  ? "inline-flex items-center justify-center gap-2 rounded-full border-2 border-blue-500 bg-white px-3 py-1.5 font-medium text-blue-600 hover:bg-blue-50"
+                  : "inline-flex items-center justify-center gap-2 rounded-full bg-blue-600 px-6 py-2 font-medium text-white hover:bg-blue-700"
+              }
+            >
+              {isLive && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-green-100 px-2 py-0.5 text-sm font-semibold text-green-700">
+                  <User size={14} strokeWidth={2.4} />
+                  {liveCount}
+                </span>
+              )}
+              <span className={isLive ? "pr-2" : undefined}>{actionLabel}</span>
             </button>
-          )}
+            {isLive && (
+              <span className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-green-100 px-3 py-1 text-xs font-semibold text-green-700">
+                LIVE
+                <span className="h-1.5 w-1.5 rounded-full bg-green-600" />
+                {liveCount > 0 ? `${liveCount} in the room` : "In Progress"}
+              </span>
+            )}
+          </div>
 
         </div>
 

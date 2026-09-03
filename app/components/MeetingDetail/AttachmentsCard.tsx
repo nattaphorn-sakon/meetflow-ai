@@ -1,3 +1,5 @@
+"use client";
+
 import { Paperclip, FileText } from "lucide-react";
 
 export default function AttachmentsCard() {
@@ -33,7 +35,21 @@ export default function AttachmentsCard() {
 
           </div>
 
-          <button className="rounded-xl border border-gray-200 px-4 py-2 text-sm hover:bg-gray-50">
+          <button
+            type="button"
+            onClick={() => {
+              const blob = new Blob(["MeetFlow attachment: agenda.pdf"], {
+                type: "text/plain",
+              });
+              const url = URL.createObjectURL(blob);
+              const link = document.createElement("a");
+              link.href = url;
+              link.download = "agenda.pdf";
+              link.click();
+              URL.revokeObjectURL(url);
+            }}
+            className="rounded-xl border border-gray-200 px-4 py-2 text-sm hover:bg-gray-50"
+          >
             Download
           </button>
 

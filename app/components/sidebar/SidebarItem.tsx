@@ -23,7 +23,7 @@ export default function SidebarItem({
       ${
         active
           ? "bg-[#EAF1FF] font-semibold text-[#3B5BFF]"
-          : "text-gray-600 hover:bg-gray-100"
+          : "text-[var(--mf-muted)] hover:bg-[var(--mf-subtle)]"
       }`}
     >
       <Icon

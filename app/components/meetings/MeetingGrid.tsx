@@ -1,20 +1,43 @@
 "use client";
 
-import { useMeetings } from "@/app/context/MeetingContext";
+import { useApp } from "@/app/context/AppContext";
+import { useRealtime } from "@/app/context/RealtimeContext";
+import { meetingScheduleTab, type MeetingListTab } from "@/app/lib/meeting-status";
 import MeetingCard from "./MeetingCard";
 
 type MeetingGridProps = {
-  filter: "Upcoming" | "Past";
+  filter: MeetingListTab;
+  query?: string;
 };
 
-export default function MeetingGrid({
-  filter,
-}: MeetingGridProps) {
-  const { meetings } = useMeetings();
+export default function MeetingGrid({ filter, query = "" }: MeetingGridProps) {
+  const { meetings, workspaceDataLoading } = useApp();
+  const { presenceByMeetingId } = useRealtime();
+  console.log("[MEETINGS PAGE]", { presenceByMeetingId });
+  const filteredMeetings = meetings.filter((meeting) => {
+    const tab = meetingScheduleTab(meeting);
+    const statusMatch = filter === "All" || tab === filter;
+    const queryMatch = `${meeting.title} ${meeting.project}`
+      .toLowerCase()
+      .includes(query.toLowerCase());
+    return statusMatch && queryMatch;
+  });
 
-  const filteredMeetings = meetings.filter(
-    (meeting) => meeting.status === filter
-  );
+  if (workspaceDataLoading) {
+    return (
+      <div className="rounded-3xl border border-dashed border-gray-200 bg-white p-10 text-center text-gray-500">
+        Loading meetings...
+      </div>
+    );
+  }
+
+  if (filteredMeetings.length === 0) {
+    return (
+      <div className="rounded-3xl border border-dashed border-gray-200 bg-white p-10 text-center text-gray-500">
+        No meetings yet.
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-5">

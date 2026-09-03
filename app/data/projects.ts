@@ -4,10 +4,13 @@ export const projects = [
     title: "Q4 Product Launch",
     description:
       "Launch the new product features for Q4 including mobile app redesign and API improvements.",
-    status: "In Progress",
+    status: "In Progress" as const,
     progress: 65,
     tasks: 24,
     dueDate: "Jul 15",
+    startDate: "Jun 1",
+    workspaceId: "ws-1",
+    workspaceName: "Acme Corp",
     taskSummary: {
   todo: 3,
   inProgress: 6,
@@ -70,10 +73,13 @@ export const projects = [
     title: "Mobile App",
     description:
       "Build the new MeetFlow mobile application with real-time collaboration.",
-    status: "Planning",
+    status: "Planning" as const,
     progress: 30,
     tasks: 18,
     dueDate: "Aug 10",
+    startDate: "Jul 1",
+    workspaceId: "ws-1",
+    workspaceName: "Acme Corp",
     taskSummary: {
   todo: 8,
   inProgress: 5,
@@ -127,10 +133,13 @@ export const projects = [
     title: "AI Meeting",
     description:
       "Develop AI meeting summaries and automatic task generation.",
-    status: "Completed",
+    status: "Completed" as const,
     progress: 100,
     tasks: 42,
     dueDate: "Jun 28",
+    startDate: "Apr 1",
+    workspaceId: "ws-1",
+    workspaceName: "Acme Corp",
     taskSummary: {
   todo: 0,
   inProgress: 0,

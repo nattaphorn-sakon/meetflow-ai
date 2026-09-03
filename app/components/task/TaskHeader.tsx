@@ -21,8 +21,8 @@ export default function TaskHeader({
     <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
       {/* ฝั่งซ้าย: Title & Subtitle */}
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">Task Board</h1>
-        <p className="mt-1 text-xs text-slate-500">
+        <h1 className="text-[28px] font-semibold text-slate-900">Task Board</h1>
+        <p className="mt-1 text-lg text-slate-500">
           {totalTasks} tasks · {completedTasks} completed
         </p>
       </div>
@@ -30,10 +30,10 @@ export default function TaskHeader({
       {/* ฝั่งขวา: View Toggle & New Task Button */}
       <div className="flex items-center gap-3">
         {/* Toggle Kanban / Table */}
-        <div className="flex items-center rounded-xl bg-slate-100 p-1 text-xs font-medium text-slate-500">
+        <div className="flex h-11 items-center rounded-xl bg-slate-100 p-1 text-sm font-medium text-slate-500">
           <button
             onClick={() => onViewChange?.("kanban")}
-            className={`rounded-lg px-3 py-1.5 transition ${
+            className={`flex h-9 items-center rounded-lg px-5 transition ${
               viewMode === "kanban"
                 ? "bg-white text-slate-900 shadow-sm font-semibold"
                 : "hover:text-slate-900"
@@ -43,7 +43,7 @@ export default function TaskHeader({
           </button>
           <button
             onClick={() => onViewChange?.("table")}
-            className={`rounded-lg px-3 py-1.5 transition ${
+            className={`flex h-9 items-center rounded-lg px-5 transition ${
               viewMode === "table"
                 ? "bg-white text-slate-900 shadow-sm font-semibold"
                 : "hover:text-slate-900"
@@ -56,7 +56,7 @@ export default function TaskHeader({
         {/* New Task Button */}
         <button
           onClick={onNewTaskClick}
-          className="flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-blue-700 shadow-sm"
+          className="flex h-11 items-center gap-2 rounded-xl bg-blue-600 px-5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700"
         >
           <Plus size={16} />
           <span>New Task</span>

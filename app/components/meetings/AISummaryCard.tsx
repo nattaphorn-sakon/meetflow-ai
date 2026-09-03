@@ -1,10 +1,16 @@
 "use client";
 
 import { Sparkles, Check } from "lucide-react";
-import { useState } from "react";
 
-export default function AISummaryCard() {
-  const [enabled, setEnabled] = useState(true);
+type AISummaryCardProps = {
+  enabled?: boolean;
+  onChange?: (enabled: boolean) => void;
+};
+
+export default function AISummaryCard({
+  enabled = true,
+  onChange,
+}: AISummaryCardProps) {
 
   return (
     <div className="rounded-3xl border border-gray-200 bg-white p-6">
@@ -35,7 +41,8 @@ export default function AISummaryCard() {
         {/* Toggle */}
 
         <button
-          onClick={() => setEnabled(!enabled)}
+          type="button"
+          onClick={() => onChange?.(!enabled)}
           className={`relative h-8 w-14 rounded-full transition ${
             enabled ? "bg-blue-600" : "bg-gray-300"
           }`}

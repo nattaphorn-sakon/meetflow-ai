@@ -2,6 +2,11 @@
 
 import { useState, useEffect } from "react";
 import { useTheme } from "next-themes";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/app/context/AuthContext";
+import { useToast } from "@/app/components/ui/Toast";
+import { DEFAULT_USER_SETTINGS, mergeUserSettings } from "@/app/lib/settings";
+import type { LanguagePreference, ThemePreference, TimeFormatPreference, UserSettings } from "@/app/types";
 import {
   Globe,
   Bell,
@@ -17,7 +22,6 @@ import {
   AlertTriangle,
   Trash2,
   Smartphone,
-  CheckCircle2,
 } from "lucide-react";
 
 type SettingsTab = "general" | "notifications" | "integrations" | "security";
@@ -25,48 +29,109 @@ type SettingsTab = "general" | "notifications" | "integrations" | "security";
 export default function SettingsPage() {
   const [activeTab, setActiveTab] = useState<SettingsTab>("general");
   const [isSaving, setIsSaving] = useState(false);
-  const [showToast, setShowToast] = useState(false);
   const [mounted, setMounted] = useState(false);
+  const [error, setError] = useState("");
 
-  // ดึงระบบ Theme จาก next-themes
-  const { theme, setTheme } = useTheme();
+  const { setTheme } = useTheme();
+  const { user, ready, logout, updateSettings } = useAuth();
+  const { showToast } = useToast();
+  const router = useRouter();
 
-  // ป้องกัน Mismatch ระหว่าง Server-side และ Client-side Render
+  const [selectedTheme, setSelectedTheme] = useState<ThemePreference>("light");
+  const [general, setGeneral] = useState({
+    language: "en" as LanguagePreference,
+    timeFormat: "12h" as TimeFormatPreference,
+  });
+  const [notifications, setNotifications] = useState(DEFAULT_USER_SETTINGS.notifications);
+  const [integrations, setIntegrations] = useState(DEFAULT_USER_SETTINGS.integrations);
+  const [twoFactor, setTwoFactor] = useState(DEFAULT_USER_SETTINGS.twoFactor);
+
   useEffect(() => {
-    setMounted(true);
+    queueMicrotask(() => setMounted(true));
   }, []);
 
-  // Form States
-  const [general, setGeneral] = useState({
-    language: "English (US)",
-    timeFormat: "12h",
-  });
+  useEffect(() => {
+    if (!ready) return;
+    if (!user) {
+      router.replace("/login");
+      return;
+    }
+    const settings = mergeUserSettings(user.settings);
+    setSelectedTheme(settings.theme);
+    setGeneral({
+      language: settings.language,
+      timeFormat: settings.timeFormat,
+    });
+    setNotifications(settings.notifications);
+    setIntegrations(settings.integrations);
+    setTwoFactor(settings.twoFactor);
+  }, [ready, user?.id, router]);
 
-  const [notifications, setNotifications] = useState({
-    emailMeetings: true,
-    emailSummary: true,
-    desktopAlerts: false,
-  });
+  const applyTheme = (next: ThemePreference) => {
+    setSelectedTheme(next);
+    setTheme(next);
+    setError("");
+    if (user) {
+      updateSettings({
+        ...mergeUserSettings(user.settings),
+        theme: next,
+      });
+    }
+  };
 
-  const [integrations, setIntegrations] = useState({
-    googleCalendar: true,
-    zoom: false,
-    slack: true,
-    notion: false,
-  });
+  const currentSettings = (): UserSettings =>
+    mergeUserSettings({
+      theme: selectedTheme,
+      language: general.language,
+      timeFormat: general.timeFormat,
+      notifications,
+      integrations,
+      twoFactor,
+    });
 
-  const [twoFactor, setTwoFactor] = useState(true);
-
-  const handleSave = () => {
+  const handleSave = async () => {
+    if (isSaving) return;
     setIsSaving(true);
-    setTimeout(() => {
+    setError("");
+    try {
+      const payload = currentSettings();
+      const response = await fetch("/api/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = (await response.json()) as {
+        error?: string;
+        settings?: UserSettings;
+      };
+      if (!response.ok || !data.settings) {
+        const message = data.error || "Could not save settings. Please try again.";
+        setError(message);
+        showToast(message, "error");
+        return;
+      }
+      const persistError = updateSettings(data.settings);
+      if (persistError) {
+        setError(persistError);
+        showToast(persistError, "error");
+        return;
+      }
+      setTheme(data.settings.theme);
+      document.documentElement.lang =
+        data.settings.language === "th" ? "th" : "en";
+      showToast("Settings saved successfully");
+    } catch {
+      const message = "Could not save settings. Please try again.";
+      setError(message);
+      showToast(message, "error");
+    } finally {
       setIsSaving(false);
-      setShowToast(true);
-      setTimeout(() => setShowToast(false), 3000);
-    }, 800);
+    }
   };
 
   if (!mounted) return null;
+
+  const activeTheme = selectedTheme;
 
   return (
     <div className="settings-container">
@@ -77,6 +142,7 @@ export default function SettingsPage() {
           <p>Manage your app preferences, integrations, and workspace settings</p>
         </div>
         <div className="header-actions">
+          {error ? <p className="save-error">{error}</p> : null}
           <button
             type="button"
             className={`btn-save ${isSaving ? "loading" : ""}`}
@@ -136,8 +202,8 @@ export default function SettingsPage() {
                 <div className="theme-options">
                   <button
                     type="button"
-                    className={`theme-card ${theme === "light" ? "selected" : ""}`}
-                    onClick={() => setTheme("light")}
+                    className={`theme-card ${activeTheme === "light" ? "selected" : ""}`}
+                    onClick={() => applyTheme("light")}
                   >
                     <div className="icon-circle">
                       <Sun size={18} />
@@ -147,8 +213,8 @@ export default function SettingsPage() {
 
                   <button
                     type="button"
-                    className={`theme-card ${theme === "dark" ? "selected" : ""}`}
-                    onClick={() => setTheme("dark")}
+                    className={`theme-card ${activeTheme === "dark" ? "selected" : ""}`}
+                    onClick={() => applyTheme("dark")}
                   >
                     <div className="icon-circle">
                       <Moon size={18} />
@@ -158,8 +224,8 @@ export default function SettingsPage() {
 
                   <button
                     type="button"
-                    className={`theme-card ${theme === "system" ? "selected" : ""}`}
-                    onClick={() => setTheme("system")}
+                    className={`theme-card ${activeTheme === "system" ? "selected" : ""}`}
+                    onClick={() => applyTheme("system")}
                   >
                     <div className="icon-circle">
                       <Laptop size={18} />
@@ -174,11 +240,15 @@ export default function SettingsPage() {
                 <label>Language</label>
                 <select
                   value={general.language}
-                  onChange={(e) => setGeneral({ ...general, language: e.target.value })}
+                  onChange={(e) =>
+                    setGeneral({
+                      ...general,
+                      language: e.target.value as LanguagePreference,
+                    })
+                  }
                 >
-                  <option value="English (US)">English (US)</option>
-                  <option value="Thai (ไทย)">Thai (ไทย)</option>
-                  <option value="Japanese (日本語)">Japanese (日本語)</option>
+                  <option value="en">English (US)</option>
+                  <option value="th">Thai (ไทย)</option>
                 </select>
               </div>
 
@@ -187,7 +257,12 @@ export default function SettingsPage() {
                 <label>Time Format</label>
                 <select
                   value={general.timeFormat}
-                  onChange={(e) => setGeneral({ ...general, timeFormat: e.target.value })}
+                  onChange={(e) =>
+                    setGeneral({
+                      ...general,
+                      timeFormat: e.target.value as TimeFormatPreference,
+                    })
+                  }
                 >
                   <option value="12h">12-hour (1:00 PM)</option>
                   <option value="24h">24-hour (13:00)</option>
@@ -329,7 +404,7 @@ export default function SettingsPage() {
               <div className="integration-card">
                 <div className="int-header">
                   <div className="app-icon-box bg-dark">
-                    <FileText size={20} color="#111827" />
+                    <FileText size={20} className="text-[var(--mf-text)]" />
                   </div>
                   <span className={`status-badge ${integrations.notion ? "active" : ""}`}>
                     {integrations.notion ? "Connected" : "Disconnected"}
@@ -409,7 +484,10 @@ export default function SettingsPage() {
                   <strong>Delete Account</strong>
                   <span>Permanently remove your account and all data.</span>
                 </div>
-                <button type="button" className="btn-danger">
+                <button type="button" className="btn-danger" onClick={() => {
+                  logout();
+                  router.push("/login");
+                }}>
                   <Trash2 size={14} /> Delete Account
                 </button>
               </div>
@@ -418,47 +496,13 @@ export default function SettingsPage() {
         )}
       </div>
 
-      {/* TOAST NOTIFICATION */}
-      <div className={`toast-notification ${showToast ? "show" : ""}`}>
-        <CheckCircle2 size={18} color="#10b981" />
-        <span>Settings saved successfully!</span>
-      </div>
-
-      {/* GLOBAL THEME STYLES */}
-      <style jsx global>{`
-        :root {
-          --bg-primary: #f9fafb;
-          --bg-card: #ffffff;
-          --bg-subtle: #f3f4f6;
-          --text-main: #111827;
-          --text-muted: #6b7280;
-          --border-color: #e5e7eb;
-          --border-hover: #d1d5db;
-        }
-
-        html.dark {
-          --bg-primary: #0f172a;
-          --bg-card: #1e293b;
-          --bg-subtle: #334155;
-          --text-main: #f8fafc;
-          --text-muted: #94a3b8;
-          --border-color: #334155;
-          --border-hover: #475569;
-        }
-
-        body {
-          background-color: var(--bg-primary);
-          color: var(--text-main);
-          transition: background-color 0.25s ease, color 0.25s ease;
-        }
-      `}</style>
-
       {/* SCOPED STYLES */}
       <style jsx>{`
         .settings-container {
-          max-width: 860px;
-          margin: 0 auto;
-          padding-bottom: 60px;
+          width: 100%;
+          max-width: none;
+          margin: 0;
+          padding-bottom: 48px;
         }
 
         .page-header {
@@ -471,15 +515,28 @@ export default function SettingsPage() {
         .page-header h1 {
           font-size: 24px;
           font-weight: 700;
-          color: var(--text-main);
+          color: var(--mf-text);
           margin: 0 0 6px 0;
           letter-spacing: -0.5px;
         }
 
         .page-header p {
           font-size: 14px;
-          color: var(--text-muted);
+          color: var(--mf-muted);
           margin: 0;
+        }
+
+        .header-actions {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+        }
+
+        .save-error {
+          margin: 0;
+          font-size: 13px;
+          font-weight: 500;
+          color: #dc2626;
         }
 
         .btn-save {
@@ -521,7 +578,7 @@ export default function SettingsPage() {
         .tabs-bar {
           display: flex;
           gap: 24px;
-          border-bottom: 1px solid var(--border-color);
+          border-bottom: 1px solid var(--mf-border);
           margin-bottom: 28px;
         }
 
@@ -531,7 +588,7 @@ export default function SettingsPage() {
           padding: 12px 4px;
           font-size: 14px;
           font-weight: 500;
-          color: var(--text-muted);
+          color: var(--mf-muted);
           cursor: pointer;
           position: relative;
           display: flex;
@@ -541,7 +598,7 @@ export default function SettingsPage() {
         }
 
         .tab-btn:hover {
-          color: var(--text-main);
+          color: var(--mf-text);
         }
 
         .tab-btn.active {
@@ -576,8 +633,8 @@ export default function SettingsPage() {
         }
 
         .card-section {
-          background: var(--bg-card);
-          border: 1px solid var(--border-color);
+          background: var(--mf-card);
+          border: 1px solid var(--mf-border);
           border-radius: 16px;
           padding: 28px;
           transition: background-color 0.25s, border-color 0.25s;
@@ -590,13 +647,13 @@ export default function SettingsPage() {
         .section-header h3 {
           font-size: 16px;
           font-weight: 700;
-          color: var(--text-main);
+          color: var(--mf-text);
           margin: 0 0 6px 0;
         }
 
         .section-header p {
           font-size: 13px;
-          color: var(--text-muted);
+          color: var(--mf-muted);
           margin: 0;
         }
 
@@ -619,17 +676,17 @@ export default function SettingsPage() {
         .form-group label {
           font-size: 13px;
           font-weight: 600;
-          color: var(--text-main);
+          color: var(--mf-text);
         }
 
         .form-group select {
           height: 44px;
-          border: 1px solid var(--border-color);
+          border: 1px solid var(--mf-border);
           border-radius: 12px;
           padding: 0 14px;
           font-size: 14px;
-          color: var(--text-main);
-          background: var(--bg-card);
+          color: var(--mf-text);
+          background: var(--mf-card);
           outline: none;
           cursor: pointer;
           transition: all 200ms ease;
@@ -656,10 +713,10 @@ export default function SettingsPage() {
           align-items: center;
           gap: 12px;
           padding: 16px;
-          border: 2px solid var(--border-color);
+          border: 2px solid var(--mf-border);
           border-radius: 12px;
-          background: var(--bg-card);
-          color: var(--text-muted);
+          background: var(--mf-card);
+          color: var(--mf-muted);
           font-size: 13px;
           font-weight: 500;
           cursor: pointer;
@@ -667,7 +724,7 @@ export default function SettingsPage() {
         }
 
         .theme-card:hover {
-          border-color: var(--border-hover);
+          border-color: #94a3b8;
         }
 
         .theme-card.selected {
@@ -681,7 +738,7 @@ export default function SettingsPage() {
           width: 40px;
           height: 40px;
           border-radius: 50%;
-          background-color: var(--bg-subtle);
+          background-color: var(--mf-subtle);
           display: flex;
           align-items: center;
           justify-content: center;
@@ -714,12 +771,12 @@ export default function SettingsPage() {
         .toggle-title {
           font-size: 14px;
           font-weight: 600;
-          color: var(--text-main);
+          color: var(--mf-text);
         }
 
         .toggle-desc {
           font-size: 13px;
-          color: var(--text-muted);
+          color: var(--mf-muted);
         }
 
         .switch {
@@ -742,7 +799,7 @@ export default function SettingsPage() {
           left: 0;
           right: 0;
           bottom: 0;
-          background-color: var(--bg-subtle);
+          background-color: var(--mf-subtle);
           transition: 0.3s;
         }
 
@@ -780,10 +837,10 @@ export default function SettingsPage() {
         }
 
         .integration-card {
-          border: 1px solid var(--border-color);
+          border: 1px solid var(--mf-border);
           border-radius: 16px;
           padding: 20px;
-          background: var(--bg-card);
+          background: var(--mf-card);
         }
 
         .int-header {
@@ -817,8 +874,8 @@ export default function SettingsPage() {
           font-weight: 600;
           padding: 4px 8px;
           border-radius: 12px;
-          background-color: var(--bg-subtle);
-          color: var(--text-muted);
+          background-color: var(--mf-subtle);
+          color: var(--mf-muted);
         }
 
         .status-badge.active {
@@ -829,13 +886,13 @@ export default function SettingsPage() {
         .integration-card h4 {
           font-size: 15px;
           font-weight: 600;
-          color: var(--text-main);
+          color: var(--mf-text);
           margin: 0 0 6px 0;
         }
 
         .integration-card p {
           font-size: 13px;
-          color: var(--text-muted);
+          color: var(--mf-muted);
           margin: 0 0 16px 0;
           line-height: 1.4;
         }
@@ -846,9 +903,9 @@ export default function SettingsPage() {
           border-radius: 8px;
           font-size: 13px;
           font-weight: 600;
-          border: 1px solid var(--border-color);
-          background-color: var(--bg-card);
-          color: var(--text-main);
+          border: 1px solid var(--mf-border);
+          background-color: var(--mf-card);
+          color: var(--mf-text);
           cursor: pointer;
         }
 
@@ -860,20 +917,20 @@ export default function SettingsPage() {
 
         .divider {
           height: 1px;
-          background-color: var(--border-color);
+          background-color: var(--mf-border);
           margin: 24px 0;
         }
 
         .session-header-row h4 {
           font-size: 14px;
           font-weight: 700;
-          color: var(--text-main);
+          color: var(--mf-text);
           margin: 0 0 4px 0;
         }
 
         .session-header-row p {
           font-size: 13px;
-          color: var(--text-muted);
+          color: var(--mf-muted);
           margin: 0 0 16px 0;
         }
 
@@ -882,7 +939,7 @@ export default function SettingsPage() {
           align-items: center;
           justify-content: space-between;
           padding: 16px;
-          background-color: var(--bg-subtle);
+          background-color: var(--mf-subtle);
           border-radius: 12px;
         }
 
@@ -890,20 +947,20 @@ export default function SettingsPage() {
           display: flex;
           align-items: center;
           gap: 12px;
-          color: var(--text-main);
+          color: var(--mf-text);
         }
 
         .session-info strong {
           display: block;
           font-size: 13px;
-          color: var(--text-main);
+          color: var(--mf-text);
           margin-bottom: 2px;
         }
 
         .session-info span {
           display: block;
           font-size: 12px;
-          color: var(--text-muted);
+          color: var(--mf-muted);
         }
 
         .badge-green {
@@ -974,33 +1031,57 @@ export default function SettingsPage() {
           gap: 6px;
         }
 
-        .toast-notification {
-          position: fixed;
-          bottom: 30px;
-          right: 30px;
-          background-color: var(--bg-card);
-          border: 1px solid var(--border-color);
-          box-shadow: 0 10px 25px rgba(0, 0, 0, 0.15);
-          padding: 14px 20px;
-          border-radius: 12px;
-          display: flex;
-          align-items: center;
-          gap: 12px;
-          transform: translateY(100px);
-          opacity: 0;
-          transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-          z-index: 1000;
+        @media (max-width: 900px) {
+          .page-header {
+            flex-direction: column;
+            gap: 16px;
+          }
+
+          .form-grid {
+            grid-template-columns: 1fr;
+          }
+
+          .form-group.full-width {
+            grid-column: span 1;
+          }
+
+          .theme-options {
+            flex-direction: column;
+          }
+
+          .danger-action {
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 12px;
+          }
         }
 
-        .toast-notification.show {
-          transform: translateY(0);
-          opacity: 1;
+        @media (max-width: 640px) {
+          .tabs-bar {
+            gap: 12px;
+            overflow-x: auto;
+          }
+
+          .tab-btn {
+            white-space: nowrap;
+          }
         }
 
-        .toast-notification span {
-          font-size: 14px;
-          font-weight: 600;
-          color: var(--text-main);
+        :global(html.dark) .bg-blue {
+          background-color: rgb(37 99 235 / 0.18);
+        }
+
+        :global(html.dark) .bg-purple {
+          background-color: rgb(168 85 247 / 0.18);
+        }
+
+        :global(html.dark) .bg-dark {
+          background-color: var(--mf-subtle);
+        }
+
+        :global(html.dark) .status-badge.active {
+          background-color: rgb(22 163 74 / 0.22);
+          color: #86efac;
         }
       `}</style>
     </div>

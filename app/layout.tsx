@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
 
-import { MeetingProvider } from "@/app/context/MeetingContext";
+import { Providers } from "@/app/components/providers/Providers";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -23,13 +23,10 @@ export default function RootLayout({
     <html
       lang="en"
       className={`${inter.variable} h-full antialiased`}
+      suppressHydrationWarning
     >
-      <body
-        className={`${inter.className} min-h-full flex flex-col`}
-      >
-        <MeetingProvider>
-          {children}
-        </MeetingProvider>
+      <body className={`${inter.className} min-h-full flex flex-col`}>
+        <Providers>{children}</Providers>
       </body>
     </html>
   );

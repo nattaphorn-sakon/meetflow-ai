@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Calendar, Flag } from "lucide-react";
+import UserAvatar from "@/app/components/ui/UserAvatar";
 
 type TaskCardProps = {
   id?: string | number; // เพิ่ม id เพื่อใช้ทำ URL
@@ -12,6 +13,9 @@ type TaskCardProps = {
   date: string;
   assigneeInitials: string;
   assigneeColor: string;
+  assigneeUserId?: number | null;
+  assigneeName?: string;
+  assigneeProfileImage?: string | null;
 };
 
 export default function TaskCard({
@@ -22,7 +26,10 @@ export default function TaskCard({
   priority,
   date,
   assigneeInitials,
-  assigneeColor,
+  assigneeColor: _assigneeColor,
+  assigneeUserId,
+  assigneeName,
+  assigneeProfileImage,
 }: TaskCardProps) {
   // สีของ Flag ตามระดับ Priority
   const flagColor =
@@ -64,11 +71,14 @@ export default function TaskCard({
           </div>
 
           {/* Assignee Avatar */}
-          <div
-            className={`flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-bold text-white ${assigneeColor}`}
-          >
-            {assigneeInitials}
-          </div>
+          <UserAvatar
+            userId={assigneeUserId}
+            src={assigneeProfileImage}
+            name={assigneeName}
+            email={assigneeName}
+            initials={assigneeInitials}
+            className="flex h-6 w-6 items-center justify-center overflow-hidden rounded-full text-[10px] font-bold text-white"
+          />
         </div>
       </div>
     </Link>

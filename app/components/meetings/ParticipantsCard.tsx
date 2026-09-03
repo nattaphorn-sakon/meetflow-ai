@@ -1,116 +1,58 @@
 "use client";
 
+import { Users } from "lucide-react";
 import { useState } from "react";
-import { Check, Users } from "lucide-react";
 
-const members = [
-  {
-    name: "Mike Chen",
-    email: "mike@acme.com",
-    initials: "MC",
-    color: "bg-purple-500",
-  },
-  {
-    name: "Emma Wilson",
-    email: "emma@acme.com",
-    initials: "EW",
-    color: "bg-green-500",
-  },
-  {
-    name: "James Lee",
-    email: "james@acme.com",
-    initials: "JL",
-    color: "bg-orange-500",
-  },
-  {
-    name: "Priya Patel",
-    email: "priya@acme.com",
-    initials: "PP",
-    color: "bg-pink-500",
-  },
-];
+import WorkspaceMemberPicker from "@/app/components/members/WorkspaceMemberPicker";
+import { useApp } from "@/app/context/AppContext";
+import { useAuth } from "@/app/context/AuthContext";
+import { toUserId } from "@/lib/user-id";
+import type { DirectoryMember } from "@/app/types";
 
-export default function ParticipantsCard() {
-  const [selected, setSelected] = useState([
-    "Mike Chen",
-    "Emma Wilson",
-  ]);
+type ParticipantsCardProps = {
+  members?: DirectoryMember[];
+  selectedIds?: string[];
+  selectedMembers?: DirectoryMember[];
+  onChange?: (ids: string[]) => void;
+  onMembersChange?: (members: DirectoryMember[]) => void;
+};
 
-  function toggle(name: string) {
-    if (selected.includes(name)) {
-      setSelected(
-        selected.filter((item) => item !== name)
-      );
-    } else {
-      setSelected([...selected, name]);
-    }
-  }
+export default function ParticipantsCard({
+  members,
+  selectedIds,
+  selectedMembers,
+  onChange,
+  onMembersChange,
+}: ParticipantsCardProps) {
+  const { directory, membersLoading } = useApp();
+  const { user } = useAuth();
+  const [query, setQuery] = useState("");
+  const source = members && members.length > 0 ? members : directory;
+  const selected =
+    selectedMembers ??
+    source.filter((member) => (selectedIds ?? []).includes(member.id));
+  const currentUserId = toUserId(user?.userId) ?? toUserId(user?.id);
 
   return (
     <div className="rounded-3xl border border-gray-200 bg-white p-6">
-
       <div className="mb-6 flex items-center gap-2">
         <Users size={20} />
-        <h2 className="text-2xl font-semibold">
-          Participants
-        </h2>
+        <h2 className="text-2xl font-semibold">Participants</h2>
       </div>
-
-      <div className="space-y-4">
-
-        {members.map((member) => {
-          const active = selected.includes(member.name);
-
-          return (
-            <button
-              key={member.name}
-              onClick={() => toggle(member.name)}
-              className={`flex w-full items-center justify-between rounded-2xl border p-4 transition ${
-                active
-                  ? "border-blue-600 bg-blue-50"
-                  : "border-gray-200 hover:border-blue-300"
-              }`}
-            >
-              <div className="flex items-center gap-4">
-
-                <div
-                  className={`flex h-12 w-12 items-center justify-center rounded-full text-sm font-semibold text-white ${member.color}`}
-                >
-                  {member.initials}
-                </div>
-
-                <div className="text-left">
-                  <h3 className="font-semibold">
-                    {member.name}
-                  </h3>
-
-                  <p className="text-sm text-gray-500">
-                    {member.email}
-                  </p>
-                </div>
-
-              </div>
-
-              <div
-                className={`flex h-7 w-7 items-center justify-center rounded-full border ${
-                  active
-                    ? "border-blue-600 bg-blue-600"
-                    : "border-gray-300"
-                }`}
-              >
-                {active && (
-                  <Check
-                    size={15}
-                    className="text-white"
-                  />
-                )}
-              </div>
-            </button>
-          );
-        })}
-
-      </div>
-
+      <WorkspaceMemberPicker
+        members={source}
+        selected={selected}
+        onChange={(next) => {
+          onMembersChange?.(next);
+          onChange?.(next.map((item) => item.id));
+        }}
+        query={query}
+        onQueryChange={setQuery}
+        loading={membersLoading}
+        excludeIds={currentUserId ? [currentUserId] : []}
+        label=""
+        searchPlaceholder="Search members..."
+      />
     </div>
   );
 }

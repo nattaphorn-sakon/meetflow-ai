@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Search, Filter, Ban, UserCheck, AlertTriangle, X } from 'lucide-react';
+import { Search, Ban, UserCheck, AlertTriangle, X } from 'lucide-react';
 
 const initialUsers = [
   { id: '1', name: 'Sarah Johnson', email: 'sarah@acme.com', role: 'Owner', joined: 'Jan 5, 2026', meetings: 42, status: 'Active', avatar: 'SJ', color: 'bg-blue-600' },
@@ -14,16 +14,18 @@ const initialUsers = [
 export default function UserManagementPage() {
   const [users, setUsers] = useState(initialUsers);
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedUser, setSelectedUser] = useState<any>(null);
+  const [statusFilter, setStatusFilter] = useState<'All' | 'Active' | 'Banned'>('All');
+  const [selectedUser, setSelectedUser] = useState<(typeof initialUsers)[number] | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   const filteredUsers = users.filter(
     (user) =>
-      user.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      user.email.toLowerCase().includes(searchTerm.toLowerCase())
+      (statusFilter === 'All' || user.status === statusFilter) &&
+      (user.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        user.email.toLowerCase().includes(searchTerm.toLowerCase()))
   );
 
-  const handleOpenBanModal = (user: any) => {
+  const handleOpenBanModal = (user: (typeof initialUsers)[number]) => {
     setSelectedUser(user);
     setIsModalOpen(true);
   };
@@ -61,10 +63,15 @@ export default function UserManagementPage() {
             />
           </div>
 
-          <button className="flex items-center gap-2 px-3.5 py-2 bg-white border border-gray-200 rounded-xl text-sm font-medium text-gray-700 hover:bg-gray-50 shadow-sm">
-            <Filter className="w-4 h-4 text-gray-500" />
-            Filter
-          </button>
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as 'All' | 'Active' | 'Banned')}
+            className="flex items-center gap-2 px-3.5 py-2 bg-white border border-gray-200 rounded-xl text-sm font-medium text-gray-700 hover:bg-gray-50 shadow-sm"
+          >
+            <option value="All">All statuses</option>
+            <option value="Active">Active</option>
+            <option value="Banned">Banned</option>
+          </select>
         </div>
       </div>
 
@@ -141,7 +148,7 @@ export default function UserManagementPage() {
             ) : (
               <tr>
                 <td colSpan={6} className="py-8 text-center text-gray-400 text-sm">
-                  No users found matching "{searchTerm}"
+                  No users found matching “{searchTerm}”
                 </td>
               </tr>
             )}

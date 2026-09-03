@@ -2,9 +2,15 @@
 
 import { Plus } from "lucide-react";
 
-export default function NewProjectCard() {
+type NewProjectCardProps = {
+  onClick?: () => void;
+};
+
+export default function NewProjectCard({ onClick }: NewProjectCardProps) {
   return (
     <button
+      type="button"
+      onClick={onClick}
       className="
         group
         flex h-full min-h-[340px] w-full

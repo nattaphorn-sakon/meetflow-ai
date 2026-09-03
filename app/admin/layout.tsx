@@ -1,10 +1,13 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { LayoutDashboard, Users, Settings } from 'lucide-react';
+
+import BackButton from '@/app/components/BackButton';
+import { useAuth } from '@/app/context/AuthContext';
 
 export default function AdminLayout({
   children,
@@ -12,6 +15,20 @@ export default function AdminLayout({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const { user, ready } = useAuth();
+  const allowed = ready && user?.role === "admin";
+
+  useEffect(() => {
+    if (!ready) return;
+    if (user?.role !== "admin") {
+      router.replace('/dashboard');
+    }
+  }, [ready, user, router]);
+
+  if (!allowed) {
+    return null;
+  }
 
   // ดึง Page Title ตาม Path ของ Admin ให้สไตล์เดียวกับ Topbar ฝั่ง User
   const getAdminPageTitle = () => {
@@ -96,13 +113,17 @@ export default function AdminLayout({
 
         {/* Profile Admin ด้านล่าง Sidebar */}
         <div className="border-t border-[#E5E7EB] p-4">
-          <div className="flex items-center gap-3 rounded-xl p-2 hover:bg-gray-50 cursor-pointer">
+          <div className="flex items-center gap-3 rounded-xl p-2">
             <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#111827] text-sm font-semibold text-white">
-              AD
+              {(user?.firstName?.[0] ?? user?.email?.[0] ?? "A").toUpperCase()}
             </div>
             <div className="overflow-hidden">
-              <p className="truncate text-sm font-semibold text-[#111827]">Admin System</p>
-              <p className="truncate text-xs text-gray-500">admin@meetflow.com</p>
+              <p className="truncate text-sm font-semibold text-[#111827]">
+                {`${user?.firstName ?? ""} ${user?.lastName ?? ""}`.trim() ||
+                  user?.fullName ||
+                  "Admin"}
+              </p>
+              <p className="truncate text-xs text-gray-500">{user?.email}</p>
             </div>
           </div>
         </div>
@@ -112,9 +133,12 @@ export default function AdminLayout({
       <div className="flex flex-1 flex-col h-full min-w-0 overflow-hidden">
         {/* Topbar ฝั่ง Admin */}
         <header className="flex h-[72px] shrink-0 items-center justify-between border-b border-[#E5E7EB] bg-white px-6">
-          <h1 className="text-xl font-semibold text-[#111827]">
-            {getAdminPageTitle()}
-          </h1>
+          <div className="flex min-w-0 items-center gap-2">
+            <BackButton />
+            <h1 className="truncate text-xl font-semibold text-[#111827]">
+              {getAdminPageTitle()}
+            </h1>
+          </div>
 
           <div className="flex items-center gap-3">
             <span className="flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-600">

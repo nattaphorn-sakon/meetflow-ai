@@ -1,28 +1,160 @@
 "use client";
 
-import { useState } from "react";
-import { Camera, Crown } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Camera } from "lucide-react";
+import { useAuth } from "@/app/context/AuthContext";
+import { useToast } from "@/app/components/ui/Toast";
+import UserAvatar from "@/app/components/ui/UserAvatar";
+import ConfirmDialog from "@/app/components/ui/ConfirmDialog";
+import { api } from "@/app/lib/api";
+import {
+  DEFAULT_TIMEZONE,
+  PROFILE_TIMEZONES,
+  validateProfileInput,
+} from "@/app/lib/auth";
 
 export default function ProfilePage() {
+  const router = useRouter();
+  const { user, ready, updateProfile, applyUser, refreshUser } = useAuth();
+  const { showToast } = useToast();
   const [activeTab, setActiveTab] = useState<"Personal" | "Password" | "Notifications">("Personal");
+  const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState("");
+  const [photoMenuOpen, setPhotoMenuOpen] = useState(false);
+  const [removePhotoOpen, setRemovePhotoOpen] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const photoMenuRef = useRef<HTMLDivElement>(null);
 
-  // State เก็บข้อมูลฟอร์ม
   const [formData, setFormData] = useState({
-    firstName: "Sarah",
-    lastName: "Johnson",
-    email: "sarah@acme.com",
-    jobTitle: "Product Manager",
-    timezone: "Eastern Time (UTC-5)",
+    firstName: "",
+    lastName: "",
+    email: "",
+    jobTitle: "",
+    timezone: DEFAULT_TIMEZONE,
   });
+
+  useEffect(() => {
+    if (!ready) return;
+    if (!user) {
+      router.replace("/login");
+      return;
+    }
+    setFormData({
+      firstName: user.firstName,
+      lastName: user.lastName,
+      email: user.email,
+      jobTitle: user.jobTitle ?? "",
+      timezone: user.timezone || DEFAULT_TIMEZONE,
+    });
+  }, [ready, user, router]);
+
+  useEffect(() => {
+    if (!photoMenuOpen) return;
+    const onPointer = (event: PointerEvent) => {
+      if (photoMenuRef.current?.contains(event.target as Node)) return;
+      setPhotoMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointer);
+    return () => document.removeEventListener("pointerdown", onPointer);
+  }, [photoMenuOpen]);
 
   const handleChange = (field: string, value: string) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
+    setError("");
   };
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    alert("Profile settings saved successfully!");
+    if (saving) return;
+
+    const invalid = validateProfileInput(formData);
+    if (invalid) {
+      setError(invalid);
+      return;
+    }
+
+    setSaving(true);
+    setError("");
+    try {
+      const result = await api.patchProfile({
+        first_name: formData.firstName,
+        last_name: formData.lastName,
+        job_title: formData.jobTitle,
+        timezone: formData.timezone,
+      });
+      if (!result.ok || !result.data) {
+        setError(result.message || "Could not save profile. Please try again.");
+        return;
+      }
+      applyUser(result.data);
+      const persistError = updateProfile({
+        ...formData,
+        email: result.data.email || formData.email,
+      });
+      if (persistError) {
+        setError(persistError);
+        return;
+      }
+      await refreshUser();
+      showToast("Profile updated successfully");
+    } catch {
+      setError("Could not save profile. Please try again.");
+    } finally {
+      setSaving(false);
+    }
   };
+
+  const handleAvatarClick = () => {
+    setPhotoMenuOpen((open) => !open);
+  };
+
+  const handleAvatarChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    const allowed = ["image/jpeg", "image/png", "image/webp"];
+    if (!allowed.includes(file.type)) {
+      setError("Only JPEG, PNG, and WebP images are allowed.");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setError("Image must be 5 MB or smaller.");
+      return;
+    }
+    setUploading(true);
+    setError("");
+    const result = await api.uploadAvatar(file);
+    setUploading(false);
+    if (!result.ok || !result.data) {
+      setError(result.message || "Could not upload image.");
+      return;
+    }
+    applyUser(result.data);
+    await refreshUser();
+    showToast("Profile photo updated");
+  };
+
+  const handleRemovePhoto = async () => {
+    setUploading(true);
+    const result = await api.deleteAvatar();
+    setUploading(false);
+    if (!result.ok || !result.data) {
+      setError(result.message || "Could not remove photo.");
+      return;
+    }
+    applyUser(result.data);
+    await refreshUser();
+    setRemovePhotoOpen(false);
+    showToast("Profile photo removed");
+  };
+
+  const displayFirst = user?.firstName ?? "";
+  const displayLast = user?.lastName ?? "";
+  const displayEmail = user?.email ?? "";
+  const displayJob = user?.jobTitle ?? "";
+  const displayAvatar = user?.profileImage ?? null;
 
   return (
     <div className="profile-container">
@@ -35,27 +167,74 @@ export default function ProfilePage() {
       {/* USER BANNER CARD */}
       <div className="profile-card">
         <div className="avatar-wrapper">
-          <div className="profile-avatar">SJ</div>
-          <button className="camera-btn" type="button" onClick={() => alert("Upload new avatar")}>
-            <Camera size={13} color="#ffffff" />
-          </button>
+          <div className="profile-avatar">
+            <UserAvatar
+              src={displayAvatar}
+              userId={user?.userId}
+              email={displayEmail}
+              firstName={displayFirst}
+              lastName={displayLast}
+              name={`${displayFirst} ${displayLast}`.trim()}
+              alt={`${displayFirst} ${displayLast}`.trim()}
+              className="flex h-full w-full items-center justify-center overflow-hidden text-[24px] font-bold text-white"
+            />
+          </div>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            hidden
+            onChange={handleAvatarChange}
+          />
+          <div className="relative" ref={photoMenuRef}>
+            <button
+              className="camera-btn"
+              type="button"
+              onClick={handleAvatarClick}
+              disabled={uploading}
+              aria-label="Profile photo actions"
+            >
+              <Camera size={13} color="#ffffff" />
+            </button>
+            {photoMenuOpen ? (
+              <div className="photo-menu">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPhotoMenuOpen(false);
+                    fileInputRef.current?.click();
+                  }}
+                >
+                  Change photo
+                </button>
+                {displayAvatar ? (
+                  <button
+                    type="button"
+                    className="danger"
+                    onClick={() => {
+                      setPhotoMenuOpen(false);
+                      setRemovePhotoOpen(true);
+                    }}
+                  >
+                    Remove photo
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
         </div>
 
         <div className="user-details">
-          <h2>Sarah Johnson</h2>
+          <h2>{`${displayFirst} ${displayLast}`.trim() || "Your profile"}</h2>
           <p className="email-sub">
-            sarah@acme.com <span className="dot">•</span> Product Manager
+            {displayEmail || "—"}
+            {displayJob ? (
+              <>
+                {" "}
+                <span className="dot">•</span> {displayJob}
+              </>
+            ) : null}
           </p>
-
-          <div className="badges-row">
-            <span className="badge owner-badge">
-              <Crown size={12} fill="#d97706" color="#d97706" />
-              Owner
-            </span>
-            <span className="badge plan-badge">
-              Business Plan
-            </span>
-          </div>
         </div>
       </div>
 
@@ -106,7 +285,7 @@ export default function ProfilePage() {
               id="email"
               type="email"
               value={formData.email}
-              onChange={(e) => handleChange("email", e.target.value)}
+              readOnly
             />
           </div>
 
@@ -130,18 +309,20 @@ export default function ProfilePage() {
                 value={formData.timezone}
                 onChange={(e) => handleChange("timezone", e.target.value)}
               >
-                <option value="Eastern Time (UTC-5)">Eastern Time (UTC-5)</option>
-                <option value="Pacific Time (UTC-8)">Pacific Time (UTC-8)</option>
-                <option value="Central European Time (UTC+1)">Central European Time (UTC+1)</option>
-                <option value="Indochina Time (UTC+7)">Indochina Time (UTC+7)</option>
+                {PROFILE_TIMEZONES.map((zone) => (
+                  <option key={zone} value={zone}>
+                    {zone}
+                  </option>
+                ))}
               </select>
             </div>
           </div>
 
           {/* SAVE BUTTON */}
           <div className="form-actions">
-            <button type="submit" className="btn-save">
-              Save Changes
+            {error ? <p className="form-error">{error}</p> : null}
+            <button type="submit" className="btn-save" disabled={saving}>
+              {saving ? "Saving..." : "Save Changes"}
             </button>
           </div>
         </form>
@@ -159,7 +340,7 @@ export default function ProfilePage() {
             <input type="password" placeholder="••••••••" />
           </div>
           <div className="form-actions">
-            <button type="button" className="btn-save" onClick={() => alert("Password updated!")}>
+            <button type="button" className="btn-save" onClick={() => showToast("Password updated in this demo session")}>
               Update Password
             </button>
           </div>
@@ -169,16 +350,38 @@ export default function ProfilePage() {
       {/* TAB CONTENT: NOTIFICATIONS */}
       {activeTab === "Notifications" && (
         <div className="form-card">
-          <p style={{ fontSize: "14px", color: "#6b7280", margin: 0 }}>
-            Configure how you receive email and app notification preferences.
-          </p>
+          <label style={{ display: "flex", alignItems: "center", fontSize: 14, color: "#374151" }}>
+            <input
+              type="checkbox"
+              defaultChecked
+              onChange={() => showToast("Notification preferences saved locally")}
+              style={{ marginRight: 8 }}
+            />
+            Email meeting invites
+          </label>
+          <label style={{ display: "flex", alignItems: "center", fontSize: 14, color: "#374151" }}>
+            <input type="checkbox" defaultChecked style={{ marginRight: 8 }} />
+            AI summary digest
+          </label>
         </div>
       )}
+
+      <ConfirmDialog
+        isOpen={removePhotoOpen}
+        onClose={() => setRemovePhotoOpen(false)}
+        title="Remove profile photo?"
+        message="Your profile will use the default avatar with your initials."
+        confirmLabel="Remove"
+        onConfirm={() => {
+          void handleRemovePhoto();
+        }}
+        closeOnConfirm={false}
+      />
 
       {/* STYLES EXACT MATCH */}
       <style jsx>{`
         .profile-container {
-          max-width: 820px;
+          width: 100%;
         }
 
         .page-header h1 {
@@ -213,14 +416,15 @@ export default function ProfilePage() {
         .profile-avatar {
           width: 72px;
           height: 72px;
-          background-color: #3b52f6;
-          color: white;
           border-radius: 16px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          font-size: 24px;
-          font-weight: 700;
+          overflow: hidden;
+        }
+
+        .profile-avatar :global(img),
+        .profile-avatar :global(span) {
+          width: 72px;
+          height: 72px;
+          border-radius: 16px;
         }
 
         .camera-btn {
@@ -236,6 +440,40 @@ export default function ProfilePage() {
           align-items: center;
           justify-content: center;
           cursor: pointer;
+        }
+
+        .photo-menu {
+          position: absolute;
+          top: 28px;
+          right: -8px;
+          z-index: 20;
+          min-width: 150px;
+          border-radius: 12px;
+          border: 1px solid #e5e7eb;
+          background: #ffffff;
+          padding: 4px;
+          box-shadow: 0 10px 24px rgba(15, 23, 42, 0.12);
+        }
+
+        .photo-menu button {
+          display: block;
+          width: 100%;
+          border: 0;
+          background: transparent;
+          border-radius: 8px;
+          padding: 8px 10px;
+          text-align: left;
+          font-size: 13px;
+          color: #111827;
+          cursor: pointer;
+        }
+
+        .photo-menu button:hover {
+          background: #f3f4f6;
+        }
+
+        .photo-menu button.danger {
+          color: #dc2626;
         }
 
         .user-details h2 {
@@ -366,6 +604,11 @@ export default function ProfilePage() {
           border-color: #3b52f6;
         }
 
+        .form-group input:read-only {
+          background: #f9fafb;
+          color: #6b7280;
+        }
+
         .select-wrapper select {
           width: 100%;
           cursor: pointer;
@@ -378,6 +621,13 @@ export default function ProfilePage() {
 
         .form-actions {
           margin-top: 4px;
+        }
+
+        .form-error {
+          margin: 0 0 10px 0;
+          font-size: 13px;
+          font-weight: 500;
+          color: #dc2626;
         }
 
         .btn-save {
@@ -394,6 +644,48 @@ export default function ProfilePage() {
 
         .btn-save:hover {
           opacity: 0.9;
+        }
+
+        .btn-save:disabled {
+          opacity: 0.7;
+          cursor: not-allowed;
+        }
+
+        :global(html.dark) .page-header h1,
+        :global(html.dark) .user-details h2,
+        :global(html.dark) .card-title,
+        :global(html.dark) .form-group label {
+          color: var(--mf-text) !important;
+        }
+
+        :global(html.dark) .page-header p,
+        :global(html.dark) .email-sub {
+          color: var(--mf-muted);
+        }
+
+        :global(html.dark) .tab-btn:hover {
+          color: var(--mf-text);
+        }
+
+        :global(html.dark) .tabs-bar {
+          border-bottom-color: var(--mf-border);
+        }
+
+        :global(html.dark) .profile-card,
+        :global(html.dark) .form-card {
+          background: var(--mf-card);
+          border-color: var(--mf-border);
+        }
+
+        :global(html.dark) .camera-btn {
+          border-color: var(--mf-card);
+        }
+
+        :global(html.dark) .form-group input,
+        :global(html.dark) .form-group select {
+          background: var(--mf-card);
+          color: var(--mf-text);
+          border-color: var(--mf-border);
         }
       `}</style>
     </div>

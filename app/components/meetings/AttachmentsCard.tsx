@@ -36,7 +36,20 @@ export default function AttachmentsCard() {
           Upload documents, slides or images
         </p>
 
-        <button className="mt-6 rounded-xl bg-blue-600 px-5 py-3 font-medium text-white transition hover:bg-blue-700">
+        <button
+          type="button"
+          onClick={() => {
+            const input = document.createElement("input");
+            input.type = "file";
+            input.multiple = true;
+            input.onchange = () => {
+              const next = Array.from(input.files ?? []).map((file) => file.name);
+              setFiles((current) => [...current, ...next]);
+            };
+            input.click();
+          }}
+          className="mt-6 rounded-xl bg-blue-600 px-5 py-3 font-medium text-white transition hover:bg-blue-700"
+        >
           Browse Files
         </button>
       </div>
