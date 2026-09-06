@@ -15,6 +15,10 @@ export async function apiSend<T>(
   });
 }
 
+function meetingDateQuery(date?: string) {
+  return date ? `?date=${encodeURIComponent(date)}` : "";
+}
+
 export const api = {
   workspaces: () => apiGet<WorkspaceDto[]>("/api/workspaces"),
   createWorkspace: (name: string, description: string) =>
@@ -46,6 +50,26 @@ export const api = {
   },
   deleteWorkspaceImage: (id: number) =>
     apiSend<WorkspaceDto>(`/api/workspaces/${id}/image`, "DELETE"),
+  attachments: (relatedType: "project" | "meeting" | "task", relatedId: number) =>
+    apiGet<AttachmentDto[]>(
+      `/api/attachments?related_type=${relatedType}&related_id=${relatedId}`
+    ),
+  uploadAttachment: (
+    relatedType: "project" | "meeting" | "task",
+    relatedId: number,
+    file: File
+  ) => {
+    const form = new FormData();
+    form.append("related_type", relatedType);
+    form.append("related_id", String(relatedId));
+    form.append("file", file);
+    return apiRequest<AttachmentDto>("/api/attachments", {
+      method: "POST",
+      body: form,
+    });
+  },
+  deleteAttachment: (id: number) =>
+    apiSend<{ deleted: boolean }>(`/api/attachments/${id}`, "DELETE"),
 
   projects: (workspaceId?: number) =>
     apiGet<ProjectDto[]>(
@@ -80,6 +104,40 @@ export const api = {
     apiSend(`/api/meetings/${id}/participants`, "POST", { user_id }),
   removeParticipant: (id: number, userId: number) =>
     apiSend(`/api/meetings/${id}/participants/${userId}`, "DELETE"),
+  meetingMessages: (id: number) =>
+    apiGet<MeetingChatMessageDto[]>(`/api/meetings/${id}/messages`),
+  meetingTranscripts: (id: number, date?: string) =>
+    apiGet<MeetingTranscriptDto[]>(
+      `/api/meetings/${id}/transcripts${meetingDateQuery(date)}`
+    ),
+  saveMeetingTranscript: (
+    id: number,
+    body: { text: string; started_at?: string | null; ended_at?: string | null }
+  ) => apiSend<MeetingTranscriptDto>(`/api/meetings/${id}/transcripts`, "POST", body),
+  meetingSummary: (id: number, date?: string) =>
+    apiGet<MeetingAiSummaryDto>(
+      `/api/meetings/${id}/summary${meetingDateQuery(date)}`
+    ),
+  generateMeetingSummary: (id: number, date?: string) =>
+    apiSend<MeetingAiSummaryDto>(
+      `/api/meetings/${id}/summary/generate${meetingDateQuery(date)}`,
+      "POST"
+    ),
+  meetingActionItems: (id: number, date?: string) =>
+    apiGet<MeetingActionItemDto[]>(
+      `/api/meetings/${id}/action-items${meetingDateQuery(date)}`
+    ),
+  generateMeetingActionItems: (id: number, date?: string) =>
+    apiSend<MeetingActionItemDto[]>(
+      `/api/meetings/${id}/action-items/generate${meetingDateQuery(date)}`,
+      "POST"
+    ),
+  markActionItemConverted: (meetingId: number, itemId: number, taskId: number) =>
+    apiSend<MeetingActionItemDto>(
+      `/api/meetings/${meetingId}/action-items/${itemId}/converted`,
+      "POST",
+      { task_id: taskId }
+    ),
 
   tasks: (workspaceId?: number) =>
     apiGet<TaskDto[]>(
@@ -89,6 +147,29 @@ export const api = {
   patchTask: (id: number, patch: object) =>
     apiSend<TaskDto>(`/api/tasks/${id}`, "PATCH", patch),
   deleteTask: (id: number) => apiSend(`/api/tasks/${id}`, "DELETE"),
+  taskComments: (id: number) =>
+    apiGet<TaskCommentDto[]>(`/api/tasks/${id}/comments`),
+  addTaskComment: (id: number, body: string) =>
+    apiSend<TaskCommentDto>(`/api/tasks/${id}/comments`, "POST", { body }),
+  user: (id: number) => apiGet<ProfileDto>(`/api/users/${id}`),
+  directMessageInbox: () => apiGet<DirectMessageInboxDto>("/api/messages"),
+  directMessages: (userId: number) =>
+    apiGet<DirectMessageDto[]>(`/api/users/${userId}/messages`),
+  sendDirectMessage: (userId: number, message: string) =>
+    apiSend<DirectMessageDto>(`/api/users/${userId}/messages`, "POST", {
+      message,
+    }),
+  sendDirectMessageTyping: (userId: number, typing: boolean) =>
+    apiSend(`/api/users/${userId}/typing`, "POST", { typing }),
+  uploadDirectMessage: (userId: number, file: File, message = "") => {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("message", message);
+    return apiRequest<DirectMessageDto>(
+      `/api/users/${userId}/messages/attachments`,
+      { method: "POST", body: form }
+    );
+  },
 
   notifications: () => apiGet<NotificationDto[]>("/api/notifications"),
   notification: (id: number) =>
@@ -102,10 +183,18 @@ export const api = {
     apiSend(`/api/workspace-invitations/${id}/accept`, "POST"),
   declineWorkspaceInvitation: (id: number) =>
     apiSend(`/api/workspace-invitations/${id}/decline`, "POST"),
+  acceptOwnershipTransfer: (id: number) =>
+    apiSend(`/api/workspace-ownership-transfers/${id}/accept`, "POST"),
+  declineOwnershipTransfer: (id: number) =>
+    apiSend(`/api/workspace-ownership-transfers/${id}/decline`, "POST"),
   cancelWorkspaceInvitation: (id: number) =>
     apiSend(`/api/workspace-invitations/${id}/cancel`, "POST"),
   workspaceInvitations: (workspaceId: number) =>
     apiGet<PendingInvitationDto[]>(`/api/workspaces/${workspaceId}/invitations`),
+  pendingOwnershipTransfer: (workspaceId: number) =>
+    apiGet<PendingOwnershipTransferDto | null>(
+      `/api/workspaces/${workspaceId}/ownership-transfer`
+    ),
   realtimeToken: () => apiSend<{ token: string }>("/api/realtime/token", "POST"),
   livePresence: () =>
     apiGet<{ meetings: Record<string, number> }>("/api/meetings/live"),
@@ -170,7 +259,10 @@ export const api = {
   incomingCalls: () =>
     apiGet<IncomingCallDto[]>("/api/me/incoming-calls"),
   startMeetingCall: (meetingId: number) =>
-    apiSend(`/api/meetings/${meetingId}/call`, "POST"),
+    apiSend<{ calls: MeetingCallRecordDto[]; timeout_ms: number }>(
+      `/api/meetings/${meetingId}/call`,
+      "POST"
+    ),
   cancelMeetingCall: (meetingId: number) =>
     apiSend(`/api/meetings/${meetingId}/call/cancel`, "POST"),
   meetingCallStatus: (meetingId: number) =>
@@ -183,6 +275,7 @@ export const api = {
     apiSend(`/api/meeting-calls/${callId}/missed`, "POST"),
   leaveMeetingCall: (meetingId: number) =>
     apiSend(`/api/meetings/${meetingId}/leave-call`, "POST"),
+  heartbeatPresence: () => apiSend<{ online: boolean }>("/api/presence", "POST"),
 
   dashboard: (workspaceId?: number) =>
     apiGet<DashboardDto>(
@@ -257,12 +350,15 @@ export type MeetingDto = {
   workspace_id?: number;
   title: string;
   description: string;
+  notes: string;
   meeting_date: string | null;
   start_time: string | null;
   end_time?: string | null;
   duration: string | null;
   ai_enabled: boolean;
   status: string;
+  live_started_at: string | null;
+  live_ended_at: string | null;
   created_by?: number;
   creator?: {
     user_id: number;
@@ -277,6 +373,98 @@ export type MeetingDto = {
   }[];
 };
 
+export type MeetingChatMessageDto = {
+  id: number;
+  meetingId: number;
+  message: string;
+  createdAt: string;
+  sender: {
+    id: number;
+    name: string;
+    avatar: string | null;
+  };
+};
+
+export type DirectMessageDto = {
+  id: number;
+  senderUserId: number;
+  recipientUserId: number;
+  message: string;
+  createdAt: string;
+  readAt: string | null;
+  attachment: {
+    url: string;
+    name: string;
+    type: string;
+    size: number;
+  } | null;
+  sender: {
+    id: number;
+    name: string;
+    avatar: string | null;
+  };
+};
+
+export type DirectMessageConversationDto = {
+  peer: {
+    id: number;
+    name: string;
+    avatar: string | null;
+    online: boolean;
+  };
+  latestMessage: DirectMessageDto;
+  unreadCount: number;
+};
+
+export type DirectMessageInboxDto = {
+  conversations: DirectMessageConversationDto[];
+  unreadCount: number;
+};
+
+export type MeetingTranscriptDto = {
+  id: number;
+  meeting_id: number;
+  user_id: number;
+  speaker_name: string;
+  text: string;
+  started_at: string | null;
+  ended_at: string | null;
+  is_final: boolean;
+  created_at: string | null;
+  profile_image: string | null;
+};
+
+export type MeetingAiSummaryDto = {
+  summary: string;
+  generated_at: string | null;
+  latest_transcript_at: string | null;
+  stale: boolean;
+  has_transcript: boolean;
+};
+
+export type MeetingActionItemDto = {
+  id: number;
+  meeting_id: number;
+  title: string;
+  description: string | null;
+  assignee_name: string | null;
+  assignee_user_id: number | null;
+  due_date: string | null;
+  converted_task_id: number | null;
+  session_date: string | null;
+};
+
+export type AttachmentDto = {
+  attachment_id: number;
+  file_name: string;
+  file_url: string | null;
+  mime_type: string | null;
+  file_size: number | null;
+  related_type: string;
+  related_id: number;
+  uploaded_by: number;
+};
+
 export type TaskDto = {
   task_id: number;
   project_id: number;
@@ -288,6 +476,16 @@ export type TaskDto = {
   assignee_name: string | null;
   assignee_image: string | null;
   due_date: string | null;
+};
+
+export type TaskCommentDto = {
+  comment_id: number;
+  task_id: number;
+  user_id: number;
+  body: string;
+  created_at: string | null;
+  author_name: string;
+  author_image: string | null;
 };
 
 export type NotificationDto = {
@@ -317,6 +515,16 @@ export type NotificationDto = {
     responded_at: string | null;
     created_at?: string | null;
   } | null;
+  ownership_transfer_id?: number | null;
+  ownership_transfer_status?: string | null;
+  ownership_transfer_created_at?: string | null;
+  ownership_transfer_responded_at?: string | null;
+  ownership_transfer?: {
+    ownership_transfer_id: number;
+    status: string;
+    responded_at: string | null;
+    created_at?: string | null;
+  } | null;
   project_name?: string | null;
   meeting_title?: string | null;
   task_title?: string | null;
@@ -333,6 +541,19 @@ export type NotificationDetailDto = NotificationDto & {
   meeting: { meeting_id: number; name: string; accessible: boolean } | null;
   task: { task_id: number; name: string; accessible: boolean } | null;
   unavailable: string | null;
+};
+
+export type PendingOwnershipTransferDto = {
+  ownership_transfer_id: number;
+  workspace_id: number;
+  from_user_id: number;
+  to_user_id: number;
+  status: string;
+  created_at: string | null;
+  to_full_name: string;
+  to_email: string;
+  to_profile_image: string | null;
+  from_full_name: string;
 };
 
 export type PendingInvitationDto = {
@@ -360,6 +581,16 @@ export type IncomingCallDto = {
   };
 };
 
+export type MeetingCallRecordDto = {
+  meeting_call_id: number;
+  meeting_id: number;
+  caller_user_id: number;
+  callee_user_id: number;
+  status: string;
+  created_at: string | null;
+  expires_at: string | null;
+};
+
 export type MeetingCallStatusDto = {
   user_id: number;
   full_name: string;
@@ -374,6 +605,9 @@ export type ProfileDto = {
   profile_image: string | null;
   job_title: string | null;
   timezone: string;
+  workspaces?: { workspace_id: number; name: string }[];
+  online?: boolean;
+  last_seen_at?: string | null;
 };
 
 export type DashboardDto = {

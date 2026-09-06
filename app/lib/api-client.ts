@@ -16,6 +16,7 @@ export async function apiRequest<T>(
   status: number;
   data?: T;
   message?: string;
+  code?: string;
 }> {
   try {
     const isFormData =
@@ -32,12 +33,13 @@ export async function apiRequest<T>(
       ...options,
       headers,
     });
-    let payload: { success?: boolean; data?: T; message?: string } = {};
+    let payload: { success?: boolean; data?: T; message?: string; code?: string } = {};
     try {
       payload = (await response.json()) as {
         success?: boolean;
         data?: T;
         message?: string;
+        code?: string;
       };
     } catch {
       payload = {};
@@ -46,6 +48,7 @@ export async function apiRequest<T>(
       return {
         ok: false,
         status: response.status,
+        code: payload.code,
         message:
           payload.message ||
           (response.status >= 500
@@ -58,6 +61,7 @@ export async function apiRequest<T>(
       status: response.status,
       data: payload.data,
       message: payload.message,
+      code: payload.code,
     };
   } catch {
     return { ok: false, status: 0, message: "Unable to connect to server" };

@@ -114,6 +114,28 @@ export async function ensureWorkspaceInvitationsTable() {
   invalidateColumnCache("workspace_invitations");
 }
 
+export async function ensureWorkspaceOwnershipTransfersTable() {
+  await getPool().execute(`
+    CREATE TABLE IF NOT EXISTS workspace_ownership_transfers (
+      ownership_transfer_id INT AUTO_INCREMENT PRIMARY KEY,
+      workspace_id INT NOT NULL,
+      from_user_id INT NOT NULL,
+      to_user_id INT NOT NULL,
+      status VARCHAR(20) NOT NULL DEFAULT 'pending',
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      responded_at TIMESTAMP NULL,
+      INDEX idx_workspace_status (workspace_id, status),
+      INDEX idx_to_status (to_user_id, status)
+    )
+  `);
+  invalidateColumnCache("workspace_ownership_transfers");
+  await addColumnIfMissing(
+    "notifications",
+    "ownership_transfer_id",
+    "ownership_transfer_id INT NULL"
+  );
+}
+
 let meetingParticipantPresenceReady = false;
 
 export async function ensureMeetingParticipantPresenceColumns() {
@@ -130,13 +152,83 @@ export async function ensureMeetingParticipantPresenceColumns() {
     "joined_at",
     "joined_at DATETIME NULL"
   );
+  await addColumnIfMissing(
+    "meeting_participants",
+    "last_seen_at",
+    "last_seen_at DATETIME NULL"
+  );
   meetingParticipantPresenceReady = true;
 }
 
-let meetingStatusReady = false;
+let taskStatusReady = false;
 
-export async function ensureMeetingStatusColumn() {
-  if (meetingStatusReady) return;
+export async function ensureTaskStatusColumn() {
+  if (taskStatusReady) return;
+  const cols = await getColumns("tasks");
+  if (cols.size === 0 || !cols.has("status")) {
+    taskStatusReady = true;
+    return;
+  }
+  try {
+    await getPool().execute(
+      `ALTER TABLE tasks MODIFY COLUMN status VARCHAR(32) NULL DEFAULT 'todo'`
+    );
+    await getPool().execute(
+      `UPDATE tasks SET status = CASE
+         WHEN LOWER(REPLACE(REPLACE(REPLACE(TRIM(IFNULL(status, '')), ' ', ''), '-', ''), '_', ''))
+           IN ('done', 'completed', 'complete') THEN 'done'
+         WHEN LOWER(REPLACE(REPLACE(REPLACE(TRIM(IFNULL(status, '')), ' ', ''), '-', ''), '_', ''))
+           IN ('inprogress') THEN 'in_progress'
+         ELSE 'todo'
+       END`
+    );
+    await getPool().execute(
+      `ALTER TABLE tasks MODIFY COLUMN status ENUM('todo', 'in_progress', 'done') NOT NULL DEFAULT 'todo'`
+    );
+    invalidateColumnCache("tasks");
+  } catch {
+    // older schemas may not allow enum changes; mapping still normalizes reads/writes
+  }
+  try {
+    await getPool().execute(
+      `UPDATE tasks SET due_date = NULL WHERE CAST(due_date AS CHAR) LIKE '0000%'`
+    );
+  } catch {
+    // zero dates may already be disallowed
+  }
+  taskStatusReady = true;
+}
+
+export async function ensureTaskCommentsTable() {
+  await getPool().execute(`
+    CREATE TABLE IF NOT EXISTS task_comments (
+      comment_id INT AUTO_INCREMENT PRIMARY KEY,
+      task_id INT NOT NULL,
+      user_id INT NOT NULL,
+      body TEXT NOT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      INDEX idx_task_comments_task (task_id)
+    )
+  `);
+  invalidateColumnCache("task_comments");
+}
+
+let meetingStatusReady = false;
+let meetingStatusStorageReady = false;
+let meetingNotesReady = false;
+
+export async function ensureMeetingNotesColumn() {
+  if (meetingNotesReady) return;
+  const cols = await getColumns("meetings");
+  if (cols.size === 0) return;
+  if (!cols.has("notes")) {
+    await addColumnIfMissing("meetings", "notes", "notes LONGTEXT NULL");
+  }
+  meetingNotesReady = true;
+}
+
+async function ensureMeetingStatusStorage() {
+  if (meetingStatusStorageReady) return;
   const cols = await getColumns("meetings");
   if (cols.size === 0) return;
   if (!cols.has("status")) {
@@ -146,26 +238,43 @@ export async function ensureMeetingStatusColumn() {
       "status VARCHAR(32) NOT NULL DEFAULT 'scheduled'"
     );
   }
-  try {
-    await getPool().execute(
-      `UPDATE meetings
-       SET status = 'ended'
-       WHERE LOWER(TRIM(status)) IN ('past', 'completed', 'complete')`
-    );
-    await getPool().execute(
-      `UPDATE meetings
-       SET status = 'in_progress'
-       WHERE LOWER(REPLACE(TRIM(status), ' ', '_')) IN ('in_progress', 'inprogress', 'live')`
-    );
-    await getPool().execute(
-      `UPDATE meetings
-       SET status = 'scheduled'
-       WHERE LOWER(TRIM(status)) IN ('upcoming', '')
-          OR status IS NULL`
-    );
-  } catch {
-    // older schemas may not allow bulk status updates
-  }
+  await addColumnIfMissing(
+    "meetings",
+    "live_started_at",
+    "live_started_at DATETIME NULL"
+  );
+  await addColumnIfMissing(
+    "meetings",
+    "live_ended_at",
+    "live_ended_at DATETIME NULL"
+  );
+  await getPool().execute(
+    `ALTER TABLE meetings
+     MODIFY COLUMN status VARCHAR(32) NOT NULL DEFAULT 'scheduled'`
+  );
+  invalidateColumnCache("meetings");
+  await getPool().execute(
+    `UPDATE meetings
+     SET status = 'ended'
+     WHERE LOWER(TRIM(status)) IN ('past', 'completed', 'complete')`
+  );
+  await getPool().execute(
+    `UPDATE meetings
+     SET status = 'in_progress'
+     WHERE LOWER(REPLACE(TRIM(status), ' ', '_')) IN ('in_progress', 'inprogress', 'live')`
+  );
+  await getPool().execute(
+    `UPDATE meetings
+     SET status = 'scheduled'
+     WHERE LOWER(TRIM(status)) IN ('upcoming', '')
+        OR status IS NULL`
+  );
+  meetingStatusStorageReady = true;
+}
+
+export async function ensureMeetingStatusColumn() {
+  await ensureMeetingStatusStorage();
+  if (meetingStatusReady) return;
   meetingStatusReady = true;
 }
 
@@ -185,6 +294,252 @@ export async function ensureMeetingCallInvitationsTable() {
     )
   `);
   invalidateColumnCache("meeting_call_invitations");
+}
+
+export async function ensureMeetingTranscriptsTable() {
+  await getPool().execute(`
+    CREATE TABLE IF NOT EXISTS meeting_transcripts (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      meeting_id INT NOT NULL,
+      user_id INT NOT NULL,
+      speaker_name VARCHAR(255) NOT NULL,
+      text TEXT NOT NULL,
+      started_at TIMESTAMP NULL,
+      ended_at TIMESTAMP NULL,
+      is_final TINYINT(1) NOT NULL DEFAULT 1,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      INDEX idx_meeting_created (meeting_id, created_at),
+      INDEX idx_meeting_user (meeting_id, user_id)
+    )
+  `);
+  invalidateColumnCache("meeting_transcripts");
+}
+
+export async function ensureMeetingSummariesTable() {
+  await getPool().execute(`
+    CREATE TABLE IF NOT EXISTS meeting_summaries (
+      meeting_summary_id INT AUTO_INCREMENT PRIMARY KEY,
+      meeting_id INT NOT NULL,
+      transcript LONGTEXT NULL,
+      summary LONGTEXT NULL,
+      key_points LONGTEXT NULL,
+      decisions LONGTEXT NULL,
+      session_date DATE NULL,
+      generated_at TIMESTAMP NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NULL,
+      INDEX idx_meeting (meeting_id)
+    )
+  `);
+  invalidateColumnCache("meeting_summaries");
+  await addColumnIfMissing(
+    "meeting_summaries",
+    "session_date",
+    "session_date DATE NULL"
+  );
+  await addColumnIfMissing(
+    "meeting_summaries",
+    "decisions",
+    "decisions LONGTEXT NULL"
+  );
+  await addColumnIfMissing(
+    "meeting_summaries",
+    "generated_at",
+    "generated_at TIMESTAMP NULL"
+  );
+  await addColumnIfMissing(
+    "meeting_summaries",
+    "updated_at",
+    "updated_at TIMESTAMP NULL"
+  );
+  await addColumnIfMissing(
+    "meeting_summaries",
+    "created_at",
+    "created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP"
+  );
+  await addColumnIfMissing(
+    "meeting_summaries",
+    "summary_text",
+    "summary_text LONGTEXT NULL"
+  );
+  await getPool().execute(
+    `UPDATE meeting_summaries
+     SET session_date = DATE(COALESCE(generated_at, updated_at, created_at))
+     WHERE session_date IS NULL`
+  );
+
+  const [indexRows] = await getPool().execute<RowDataPacket[]>(
+    `SELECT INDEX_NAME AS index_name,
+            NON_UNIQUE AS non_unique,
+            SEQ_IN_INDEX AS sequence_number,
+            COLUMN_NAME AS column_name
+     FROM information_schema.STATISTICS
+     WHERE TABLE_SCHEMA = DATABASE()
+       AND TABLE_NAME = 'meeting_summaries'
+     ORDER BY INDEX_NAME, SEQ_IN_INDEX`
+  );
+  const indexes = new Map<
+    string,
+    { unique: boolean; columns: Array<{ sequence: number; name: string }> }
+  >();
+  for (const row of indexRows) {
+    const name = asString(row.index_name);
+    if (!name) continue;
+    const index = indexes.get(name) ?? {
+      unique: asNumber(row.non_unique) === 0,
+      columns: [],
+    };
+    index.columns.push({
+      sequence: asNumber(row.sequence_number),
+      name: asString(row.column_name),
+    });
+    indexes.set(name, index);
+  }
+
+  const legacyUniqueIndexes: string[] = [];
+  let hasSessionUniqueIndex = false;
+  for (const [name, index] of indexes) {
+    const columns = index.columns
+      .sort((left, right) => left.sequence - right.sequence)
+      .map((column) => column.name);
+    if (
+      name !== "PRIMARY" &&
+      index.unique &&
+      columns.length === 1 &&
+      columns[0] === "meeting_id"
+    ) {
+      legacyUniqueIndexes.push(name);
+    }
+    if (
+      index.unique &&
+      columns.length === 2 &&
+      columns[0] === "meeting_id" &&
+      columns[1] === "session_date"
+    ) {
+      hasSessionUniqueIndex = true;
+    }
+  }
+
+  const dropLegacyClauses = legacyUniqueIndexes.map(
+    (name) => `DROP INDEX \`${name.replace(/`/g, "``")}\``
+  );
+  if (!hasSessionUniqueIndex && dropLegacyClauses.length > 0) {
+    await getPool().execute(
+      `ALTER TABLE meeting_summaries
+       ${[
+         ...dropLegacyClauses,
+         "ADD UNIQUE INDEX uq_meeting_summary_session (meeting_id, session_date)",
+       ].join(", ")}`
+    );
+  } else if (!hasSessionUniqueIndex) {
+    await getPool().execute(
+      `ALTER TABLE meeting_summaries
+       ADD UNIQUE INDEX uq_meeting_summary_session (meeting_id, session_date)`
+    );
+  } else if (dropLegacyClauses.length > 0) {
+    await getPool().execute(
+      `ALTER TABLE meeting_summaries ${dropLegacyClauses.join(", ")}`
+    );
+  }
+}
+
+export async function ensureMeetingActionItemsTable() {
+  await getPool().execute(`
+    CREATE TABLE IF NOT EXISTS meeting_action_items (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      meeting_id INT NOT NULL,
+      title VARCHAR(500) NOT NULL,
+      description TEXT NULL,
+      suggested_assignee_name VARCHAR(255) NULL,
+      suggested_assignee_user_id INT NULL,
+      suggested_due_date DATE NULL,
+      converted_task_id INT NULL,
+      session_date DATE NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NULL,
+      INDEX idx_meeting (meeting_id),
+      INDEX idx_converted_task (converted_task_id)
+    )
+  `);
+  invalidateColumnCache("meeting_action_items");
+  await addColumnIfMissing(
+    "meeting_action_items",
+    "session_date",
+    "session_date DATE NULL"
+  );
+  await getPool().execute(
+    `UPDATE meeting_action_items
+     SET session_date = DATE(created_at)
+     WHERE session_date IS NULL`
+  );
+}
+
+export async function ensureMeetingMessagesTable() {
+  await getPool().execute(`
+    CREATE TABLE IF NOT EXISTS meeting_messages (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      meeting_id INT NOT NULL,
+      sender_user_id INT NOT NULL,
+      message TEXT NOT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NULL,
+      INDEX idx_meeting_created (meeting_id, created_at),
+      INDEX idx_sender (sender_user_id)
+    )
+  `);
+  invalidateColumnCache("meeting_messages");
+}
+
+export async function ensureDirectMessagesTable() {
+  await getPool().execute(`
+    CREATE TABLE IF NOT EXISTS direct_messages (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      sender_user_id INT NOT NULL,
+      recipient_user_id INT NOT NULL,
+      message TEXT NOT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      read_at TIMESTAMP NULL,
+      attachment_url VARCHAR(500) NULL,
+      attachment_name VARCHAR(255) NULL,
+      attachment_type VARCHAR(150) NULL,
+      attachment_size BIGINT NULL,
+      INDEX idx_sender_recipient_created (sender_user_id, recipient_user_id, created_at),
+      INDEX idx_recipient_created (recipient_user_id, created_at)
+    )
+  `);
+  invalidateColumnCache("direct_messages");
+  const hadReadAt = (await getColumns("direct_messages")).has("read_at");
+  await addColumnIfMissing(
+    "direct_messages",
+    "read_at",
+    "read_at TIMESTAMP NULL"
+  );
+  await addColumnIfMissing(
+    "direct_messages",
+    "attachment_url",
+    "attachment_url VARCHAR(500) NULL"
+  );
+  await addColumnIfMissing(
+    "direct_messages",
+    "attachment_name",
+    "attachment_name VARCHAR(255) NULL"
+  );
+  await addColumnIfMissing(
+    "direct_messages",
+    "attachment_type",
+    "attachment_type VARCHAR(150) NULL"
+  );
+  await addColumnIfMissing(
+    "direct_messages",
+    "attachment_size",
+    "attachment_size BIGINT NULL"
+  );
+  if (!hadReadAt) {
+    await getPool().execute(
+      `UPDATE direct_messages SET read_at = created_at WHERE read_at IS NULL`
+    );
+  }
+  invalidateColumnCache("direct_messages");
 }
 
 export async function ensureNotificationEventColumns() {

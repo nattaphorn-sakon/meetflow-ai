@@ -4,6 +4,7 @@ import type { RowDataPacket } from "mysql2";
 
 import { getPool } from "@/lib/db";
 import { ensureUsersProfileColumns } from "@/lib/schema";
+import { normalizeEmail } from "@/lib/email";
 
 export const AUTH_COOKIE = "meetflow_token";
 
@@ -99,15 +100,16 @@ export async function getTokenFromCookies(): Promise<string | null> {
   return store.get(AUTH_COOKIE)?.value ?? null;
 }
 
-export async function findUserByEmail(email: string): Promise<
+export async function findUserByEmail(rawEmail: string): Promise<
   | (SessionUser & { password_hash: string })
   | null
 > {
   await ensureUsersProfileColumns();
+  const email = normalizeEmail(rawEmail);
   const [rows] = await getPool().execute<RowDataPacket[]>(
     `SELECT user_id, full_name, email, password_hash, profile_image, job_title, timezone, role, status
      FROM users
-     WHERE email = ?
+     WHERE LOWER(TRIM(email)) = ?
      LIMIT 1`,
     [email]
   );

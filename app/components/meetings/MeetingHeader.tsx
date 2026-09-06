@@ -4,18 +4,22 @@ import { Plus } from "lucide-react";
 import Link from "next/link";
 
 import { useMeetings } from "@/app/context/MeetingContext";
-import { meetingScheduleTab } from "@/app/lib/meeting-status";
+import { useRealtime } from "@/app/context/RealtimeContext";
+import { meetingListTabWithPresence } from "@/app/lib/meeting-status";
 
 export default function MeetingHeader() {
   const { meetings } = useMeetings();
+  const { activeParticipantCount } = useRealtime();
+  const tabFor = (meeting: (typeof meetings)[number]) =>
+    meetingListTabWithPresence(meeting, activeParticipantCount(meeting.id));
   const upcoming = meetings.filter(
-    (meeting) => meetingScheduleTab(meeting) === "Upcoming"
+    (meeting) => tabFor(meeting) === "Upcoming"
   ).length;
   const live = meetings.filter(
-    (meeting) => meetingScheduleTab(meeting) === "Live"
+    (meeting) => tabFor(meeting) === "Live"
   ).length;
   const past = meetings.filter(
-    (meeting) => meetingScheduleTab(meeting) === "Past"
+    (meeting) => tabFor(meeting) === "Past"
   ).length;
 
   return (

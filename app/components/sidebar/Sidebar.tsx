@@ -12,19 +12,22 @@ import {
   FileText,
   Search,
   Bell,
+  MessageCircle,
   Shield,
 } from "lucide-react";
 
 import SidebarItem from "./SidebarItem";
 import UserMenu from "./UserMenu";
-import WorkspaceAvatar from "@/app/components/ui/WorkspaceAvatar";
+import WorkspaceSwitcher from "./WorkspaceSwitcher";
 import { useApp } from "@/app/context/AppContext";
 import { useAuth } from "@/app/context/AuthContext";
+import { useRealtime } from "@/app/context/RealtimeContext";
 import { getUserInitials } from "@/app/lib/avatar";
 
 export default function Sidebar() {
   const pathname = usePathname();
-  const { unreadCount, activeWorkspace } = useApp();
+  const { unreadCount } = useApp();
+  const { unreadDirectMessageCount } = useRealtime();
   const { user, logout } = useAuth();
   const firstName = user?.firstName ?? "";
   const lastName = user?.lastName ?? "";
@@ -46,22 +49,7 @@ export default function Sidebar() {
         </span>
       </Link>
 
-      <div className="px-4 pt-4">
-        <Link
-          href="/workspace"
-          className="flex items-center gap-2.5 rounded-xl bg-[var(--mf-subtle)] px-3 py-2"
-        >
-          <WorkspaceAvatar
-            workspaceId={activeWorkspace?.id}
-            workspaceName={activeWorkspace?.name ?? "Workspace"}
-            imageUrl={activeWorkspace?.imageUrl}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-white"
-          />
-          <span className="truncate text-sm font-medium text-[var(--mf-text)]">
-            {activeWorkspace?.name ?? "No workspace"}
-          </span>
-        </Link>
-      </div>
+      <WorkspaceSwitcher />
 
       <nav className="mt-3 min-h-0 flex-1 space-y-1 overflow-y-auto px-4">
         <SidebarItem
@@ -108,9 +96,17 @@ export default function Sidebar() {
         />
         <SidebarItem
           href="/notifications"
-          title={unreadCount > 0 ? `Notifications (${unreadCount})` : "Notifications"}
+          title="Notifications"
           icon={Bell}
           active={pathname.startsWith("/notifications")}
+          badge={unreadCount}
+        />
+        <SidebarItem
+          href="/chat"
+          title="Chat"
+          icon={MessageCircle}
+          active={pathname.startsWith("/chat")}
+          badge={unreadDirectMessageCount}
         />
         {user?.role === "admin" && (
           <SidebarItem

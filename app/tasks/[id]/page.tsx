@@ -1,44 +1,192 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import {
-  Calendar,
   Paperclip,
-  Send,
   Activity as ActivityIcon,
 } from "lucide-react";
 import Sidebar from "@/app/components/sidebar/Sidebar";
 import Topbar from "@/app/components/navbar/Topbar";
 import { useApp } from "@/app/context/AppContext";
+import { useAuth } from "@/app/context/AuthContext";
 import { useToast } from "@/app/components/ui/Toast";
-import { createId } from "@/app/lib/ids";
+import { getAvatarColor, initialsFromName } from "@/app/lib/avatar";
+import { api, type TaskCommentDto } from "@/app/lib/api";
+import { formatRelativeTime } from "@/app/lib/time";
+import AssigneeSelect from "@/app/components/task/AssigneeSelect";
+import CommentBody from "@/app/components/task/CommentBody";
+import CommentComposer from "@/app/components/task/CommentComposer";
+import DueDateField from "@/app/components/task/DueDateField";
+import PrioritySelect from "@/app/components/task/PrioritySelect";
+import StatusSelect from "@/app/components/task/StatusSelect";
 import UserAvatar from "@/app/components/ui/UserAvatar";
-import { LivePersonLabel } from "@/app/components/ui/LivePersonLabel";
-import type { TaskPriority, TaskStatus } from "@/app/types";
+import ProfileLink from "@/app/components/ui/ProfileLink";
+import { encodeMentionsInText } from "@/lib/comment-mentions";
+import {
+  assigneeCandidates,
+  withCurrentAssignee,
+} from "@/app/lib/assignee-options";
+import type { TaskComment, TaskPriority, TaskStatus } from "@/app/types";
+
+type DetailsDraft = {
+  status: TaskStatus;
+  priority: TaskPriority;
+  assigneeUserId: number | null;
+  dueDate: string;
+};
+
+function detailsSnapshot(task: {
+  status: TaskStatus;
+  priority: TaskPriority;
+  assigneeUserId?: number | null;
+  dueDate?: string;
+}): DetailsDraft {
+  return {
+    status: task.status,
+    priority: task.priority,
+    assigneeUserId: task.assigneeUserId ?? null,
+    dueDate: task.dueDate ?? "",
+  };
+}
+
+function mapComment(row: TaskCommentDto): TaskComment {
+  const name = row.author_name || "Unknown";
+  return {
+    id: String(row.comment_id),
+    author: name,
+    authorInitials: initialsFromName(name),
+    authorColor: getAvatarColor(row.user_id, name),
+    authorUserId: row.user_id,
+    authorImage: row.author_image,
+    text: row.body,
+    time: row.created_at ? formatRelativeTime(row.created_at) : "just now",
+  };
+}
 
 export default function TaskDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
-  const { tasks, updateTask, profile } = useApp();
+  const { tasks, updateTask, profile, directory, projects } = useApp();
+  const { user } = useAuth();
   const { showToast } = useToast();
   const task = tasks.find((item) => item.id === Number(params.id));
   const [commentText, setCommentText] = useState("");
+  const [comments, setComments] = useState<TaskComment[]>([]);
+  const [commentsLoading, setCommentsLoading] = useState(false);
+  const [savingComment, setSavingComment] = useState(false);
+  const [draft, setDraft] = useState<DetailsDraft | null>(null);
+  const [savingDetails, setSavingDetails] = useState(false);
 
-  const comments = useMemo(() => task?.comments ?? [], [task]);
+  const assigneeMembers = useMemo(() => {
+    if (!task) return [];
+    const project = projects.find((item) => item.id === task.projectId);
+    return withCurrentAssignee(assigneeCandidates(directory, project), {
+      userId: task.assigneeUserId,
+      name: task.assignee,
+      initials: task.assigneeInitials,
+      color: task.assigneeColor,
+      profileImage: task.assigneeProfileImage,
+    });
+  }, [directory, projects, task]);
+
+  useEffect(() => {
+    if (!task?.id) {
+      setComments([]);
+      return;
+    }
+    let cancelled = false;
+    setCommentsLoading(true);
+    void api.taskComments(task.id).then((result) => {
+      if (cancelled) return;
+      setCommentsLoading(false);
+      if (!result.ok || !result.data) {
+        setComments([]);
+        return;
+      }
+      setComments(result.data.map(mapComment));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [task?.id]);
+
+  useEffect(() => {
+    if (!task) {
+      setDraft(null);
+      return;
+    }
+    setDraft(detailsSnapshot(task));
+  }, [task?.id]);
+
+  async function submitComment() {
+    if (!task || !commentText.trim() || savingComment) return;
+    setSavingComment(true);
+    const body = encodeMentionsInText(commentText.trim(), assigneeMembers);
+    const result = await api.addTaskComment(task.id, body);
+    setSavingComment(false);
+    if (!result.ok || !result.data) {
+      showToast(result.message || "Unable to add comment.", "error");
+      return;
+    }
+    setComments((current) => [...current, mapComment(result.data!)]);
+    setCommentText("");
+    showToast("Comment added");
+  }
 
   if (!task) {
     return (
       <div className="app-shell flex min-h-screen">
         <Sidebar />
         <div className="ml-64 p-6">
-          <p>Task not found.</p>
-          <button type="button" className="mt-4 text-blue-600" onClick={() => router.push("/tasks")}>
+          <p className="text-base text-slate-600">Task not found.</p>
+          <button
+            type="button"
+            className="mt-4 text-base text-blue-600"
+            onClick={() => router.push("/tasks")}
+          >
             Back to Tasks
           </button>
         </div>
       </div>
     );
+  }
+
+  const labelClass =
+    "text-[13px] font-semibold uppercase tracking-wider text-slate-500";
+  const view = draft ?? detailsSnapshot(task);
+  const dirty =
+    view.status !== task.status ||
+    view.priority !== task.priority ||
+    view.assigneeUserId !== (task.assigneeUserId ?? null) ||
+    (view.dueDate || "") !== (task.dueDate || "");
+
+  function patchDraft(patch: Partial<DetailsDraft>) {
+    setDraft((current) => ({
+      ...(current ?? detailsSnapshot(task)),
+      ...patch,
+    }));
+  }
+
+  async function saveDetails() {
+    if (!dirty) return;
+    setSavingDetails(true);
+    try {
+      await updateTask(task.id, {
+        status: view.status,
+        priority: view.priority,
+        assigneeUserId: view.assigneeUserId,
+        dueDate: view.dueDate,
+      });
+      showToast("Task updated");
+    } catch (error) {
+      showToast(
+        error instanceof Error ? error.message : "Unable to update task.",
+        "error"
+      );
+    } finally {
+      setSavingDetails(false);
+    }
   }
 
   return (
@@ -50,95 +198,97 @@ export default function TaskDetailPage() {
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
             <div className="flex flex-col gap-6 lg:col-span-2">
               <div className="flex flex-col gap-4 rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm">
-                <div className="flex items-center gap-2 text-xs font-semibold text-slate-400">
-                  <span className="rounded-md bg-blue-50 px-2.5 py-1 text-blue-600">
+                <div className="flex items-center gap-2 text-sm font-medium text-slate-500">
+                  <span className="rounded-md bg-blue-50 px-2.5 py-1 text-sm text-blue-600">
                     {task.project}
                   </span>
                   <span>/</span>
                   <span>TASK-{task.id}</span>
                   {task.createdFromMeeting && (
-                    <span className="rounded-md bg-indigo-50 px-2.5 py-1 text-indigo-600">
+                    <span className="rounded-md bg-indigo-50 px-2.5 py-1 text-sm text-indigo-600">
                       Created from Meeting
                     </span>
                   )}
                 </div>
-                <h1 className="text-xl font-bold leading-snug text-slate-900">{task.title}</h1>
-                <div className="space-y-3 pt-1 text-xs leading-relaxed text-slate-600">
+                <h1 className="text-xl font-medium leading-snug text-slate-600">
+                  {task.title}
+                </h1>
+                <div className="space-y-3 pt-1 text-base leading-relaxed text-slate-500">
                   <p>{task.description || "No description yet."}</p>
                 </div>
               </div>
 
               <div className="flex flex-col gap-5 rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm">
-                <h2 className="text-sm font-bold text-slate-800">
-                  Comments <span className="font-normal text-slate-400">({comments.length})</span>
+                <h2 className="text-base font-semibold text-slate-600">
+                  Comments{" "}
+                  <span className="font-normal text-slate-400">
+                    ({comments.length})
+                  </span>
                 </h2>
                 <div className="flex flex-col gap-4">
+                  {commentsLoading && (
+                    <p className="text-sm text-slate-400">Loading comments...</p>
+                  )}
+                  {!commentsLoading && comments.length === 0 && (
+                    <p className="text-sm text-slate-400">No comments yet.</p>
+                  )}
                   {comments.map((comment) => (
                     <div key={comment.id} className="flex gap-3">
-                      <div
-                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white ${comment.authorColor}`}
-                      >
-                        {comment.authorInitials}
-                      </div>
+                      <UserAvatar
+                        userId={comment.authorUserId}
+                        src={comment.authorImage}
+                        name={comment.author}
+                        initials={comment.authorInitials}
+                        className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full text-xs font-semibold text-white"
+                      />
                       <div className="flex flex-1 flex-col gap-1.5">
                         <div className="flex items-center gap-2">
-                          <span className="text-xs font-bold text-slate-800">{comment.author}</span>
-                          <span className="text-[10px] text-slate-400">{comment.time}</span>
+                          <ProfileLink
+                            userId={comment.authorUserId}
+                            className="text-sm font-semibold text-slate-600 hover:underline"
+                          >
+                            {comment.author}
+                          </ProfileLink>
+                          <span className="text-sm text-slate-400">
+                            {comment.time}
+                          </span>
                         </div>
-                        <div className="rounded-2xl border border-slate-100 bg-slate-50 p-3 text-xs leading-relaxed text-slate-600">
-                          {comment.text}
+                        <div className="rounded-2xl border border-slate-100 bg-slate-50 p-3">
+                          <CommentBody
+                            text={comment.text}
+                            members={assigneeMembers}
+                          />
                         </div>
                       </div>
                     </div>
                   ))}
                 </div>
                 <div className="flex items-center gap-3 pt-2">
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-600 text-xs font-bold text-white">
-                    {profile.firstName[0]}
-                    {profile.lastName[0]}
-                  </div>
-                  <div className="relative flex-1">
-                    <input
-                      type="text"
-                      value={commentText}
-                      onChange={(event) => setCommentText(event.target.value)}
-                      placeholder="Add a comment..."
-                      className="w-full rounded-full border border-slate-200 bg-white py-2.5 pl-4 pr-10 text-xs text-slate-700 outline-none transition focus:border-blue-500"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!commentText.trim()) return;
-                        updateTask(task.id, {
-                          comments: [
-                            ...comments,
-                            {
-                              id: createId("c"),
-                              author: `${profile.firstName} ${profile.lastName}`,
-                              authorInitials: `${profile.firstName[0]}${profile.lastName[0]}`,
-                              authorColor: "bg-blue-600",
-                              text: commentText.trim(),
-                              time: "Just now",
-                            },
-                          ],
-                        });
-                        setCommentText("");
-                        showToast("Comment added");
-                      }}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-blue-600 p-1.5 text-white transition hover:bg-blue-700"
-                    >
-                      <Send size={12} />
-                    </button>
-                  </div>
+                  <UserAvatar
+                    profileLink={false}
+                    userId={user?.userId}
+                    name={`${profile.firstName} ${profile.lastName}`}
+                    email={profile.email}
+                    src={profile.profileImage}
+                    initials={`${profile.firstName[0] ?? ""}${profile.lastName[0] ?? ""}`}
+                    className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full text-sm font-semibold text-white"
+                  />
+                  <CommentComposer
+                    members={assigneeMembers}
+                    value={commentText}
+                    disabled={savingComment}
+                    onChange={setCommentText}
+                    onSubmit={() => void submitComment()}
+                  />
                 </div>
               </div>
 
               <div className="flex flex-col gap-4 rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm">
-                <div className="flex items-center gap-2 text-sm font-bold text-slate-800">
-                  <ActivityIcon size={16} className="text-slate-400" />
+                <div className="flex items-center gap-2 text-base font-semibold text-slate-600">
+                  <ActivityIcon size={18} className="text-slate-400" />
                   <span>Activity</span>
                 </div>
-                <div className="flex flex-col gap-3 pl-1 text-xs text-slate-500">
+                <div className="flex flex-col gap-3 pl-1 text-sm text-slate-500">
                   {task.createdFromMeeting && (
                     <div>Task created from {task.createdFromMeeting}</div>
                   )}
@@ -150,84 +300,69 @@ export default function TaskDetailPage() {
             <div className="flex flex-col gap-6">
               <div className="flex flex-col gap-5 rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm">
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                    Status
-                  </label>
-                  <select
-                    value={task.status}
-                    onChange={(event) =>
-                      updateTask(task.id, { status: event.target.value as TaskStatus })
-                    }
-                    className="w-full rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-blue-600 outline-none"
-                  >
-                    <option value="To Do">To Do</option>
-                    <option value="In Progress">In Progress</option>
-                    <option value="Done">Done</option>
-                  </select>
+                  <label className={labelClass}>Status</label>
+                  <StatusSelect
+                    value={view.status}
+                    onChange={(status) => patchDraft({ status })}
+                  />
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                    Priority
-                  </label>
-                  <select
-                    value={task.priority}
-                    onChange={(event) =>
-                      updateTask(task.id, {
-                        priority: event.target.value as TaskPriority,
-                      })
-                    }
-                    className="w-full rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-slate-800 outline-none"
-                  >
-                    <option value="High">High</option>
-                    <option value="Medium">Medium</option>
-                    <option value="Low">Low</option>
-                  </select>
+                  <label className={labelClass}>Priority</label>
+                  <PrioritySelect
+                    value={view.priority}
+                    onChange={(priority) => patchDraft({ priority })}
+                  />
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                    Assignee
-                  </label>
-                  <div className="flex items-center gap-2.5 rounded-full border border-slate-100 bg-slate-50/80 p-2">
-                    <UserAvatar
-                      userId={task.assigneeUserId}
-                      src={task.assigneeProfileImage}
-                      name={task.assignee}
-                      email={task.assignee}
-                      initials={task.assigneeInitials}
-                      className="flex h-6 w-6 items-center justify-center overflow-hidden rounded-full text-[10px] font-bold text-white"
-                    />
-                    <span className="text-xs font-semibold text-slate-800">
-                      <LivePersonLabel userId={task.assigneeUserId} name={task.assignee} />
-                    </span>
-                  </div>
+                  <label className={labelClass}>Assignee</label>
+                  <AssigneeSelect
+                    members={assigneeMembers}
+                    value={view.assigneeUserId}
+                    size="md"
+                    onChange={(userId) => patchDraft({ assigneeUserId: userId })}
+                  />
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                    Due Date
-                  </label>
-                  <div className="flex items-center gap-2 rounded-full border border-slate-100 bg-slate-50/80 px-4 py-2.5 text-xs text-slate-700">
-                    <Calendar size={14} className="text-slate-400" />
-                    <span>{task.due}</span>
-                  </div>
+                  <label className={labelClass}>Due Date</label>
+                  <DueDateField
+                    value={view.dueDate}
+                    onChange={(dueDate) => patchDraft({ dueDate })}
+                  />
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                    Project
-                  </label>
-                  <div className="flex items-center gap-2 rounded-full border border-blue-100 bg-blue-50/60 px-4 py-2.5 text-xs font-medium text-blue-600">
+                  <label className={labelClass}>Project</label>
+                  <div className="flex h-11 items-center gap-2 rounded-full border border-blue-100 bg-blue-50/60 px-4 text-sm font-medium text-blue-600">
                     <span className="h-2 w-2 rounded bg-blue-600" />
                     <span>{task.project}</span>
                   </div>
+                </div>
+                <div className="flex items-center gap-3 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setDraft(detailsSnapshot(task))}
+                    disabled={savingDetails || !dirty}
+                    className="flex-1 rounded-full border border-slate-200 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void saveDetails()}
+                    disabled={savingDetails || !dirty}
+                    className="flex-1 rounded-full bg-blue-600 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-gray-300 disabled:opacity-100"
+                  >
+                    {savingDetails ? "Saving..." : "Save"}
+                  </button>
                 </div>
               </div>
 
               <div className="flex flex-col gap-4 rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm">
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
-                    <Paperclip size={14} className="text-slate-400" />
+                  <div className="flex items-center gap-2 text-sm font-semibold text-slate-600">
+                    <Paperclip size={16} className="text-slate-400" />
                     <span>Attachments</span>
                   </div>
-                  <span className="text-[11px] text-slate-400">0 files</span>
+                  <span className="text-sm text-slate-400">0 files</span>
                 </div>
               </div>
             </div>

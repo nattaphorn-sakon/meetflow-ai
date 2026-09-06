@@ -95,40 +95,42 @@ export default function SearchPage() {
 
   const results = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return [];
+    const matches = (value: string) => !q || value.toLowerCase().includes(q);
     const projectHits = projects
-      .filter((item) => `${item.title} ${item.description}`.toLowerCase().includes(q))
+      .filter((item) => matches(`${item.title} ${item.description}`))
       .map((item) => ({
         type: "Projects" as const,
         title: item.title,
         href: `/projects/${item.id}`,
       }));
     const meetingHits = meetings
-      .filter((item) => `${item.title} ${item.project}`.toLowerCase().includes(q))
+      .filter((item) => matches(`${item.title} ${item.project}`))
       .map((item) => ({
         type: "Meetings" as const,
         title: item.title,
         href: `/meetings/${item.id}`,
       }));
     const taskHits = tasks
-      .filter((item) => `${item.title} ${item.assignee}`.toLowerCase().includes(q))
+      .filter((item) => matches(`${item.title} ${item.assignee}`))
       .map((item) => ({
         type: "Tasks" as const,
         title: item.title,
         href: `/tasks/${item.id}`,
       }));
     const memberHits = directory
-      .filter((item) => `${item.name} ${item.email}`.toLowerCase().includes(q))
+      .filter((item) => matches(`${item.name} ${item.email}`))
       .map((item) => ({
         type: "Members" as const,
         title: item.name,
         href: "/workspace",
       }));
-    return [...projectHits, ...meetingHits, ...taskHits, ...memberHits]
-      .concat(serverHits)
+    return [...projectHits, ...meetingHits, ...taskHits, ...(q ? memberHits : [])]
+      .concat(q ? serverHits : [])
       .filter((item, index, list) => list.findIndex((row) => row.href === item.href) === index)
       .filter((item) => activeTab === "All" || item.type === activeTab);
   }, [activeTab, directory, meetings, projects, searchQuery, serverHits, tasks]);
+
+  const showResults = searchQuery.trim().length > 0 || activeTab !== "All";
 
   const handleSearch = (term: string) => {
     const q = term.trim();
@@ -185,12 +187,21 @@ export default function SearchPage() {
         ))}
       </div>
 
-      {searchQuery.trim() && (
+      {showResults ? (
         <section className="card recent-card" style={{ marginBottom: 24 }}>
-          <div className="recent-header">Results</div>
+          <div className="recent-header">
+            {activeTab === "All" ? "Results" : activeTab}
+            <span style={{ fontWeight: 500, color: "#9ca3af" }}>
+              {results.length}
+            </span>
+          </div>
           <div className="recent-tags" style={{ flexDirection: "column", alignItems: "stretch" }}>
             {results.length === 0 && (
-              <p style={{ color: "#6b7280", fontSize: 13 }}>No matching results.</p>
+              <p style={{ color: "#6b7280", fontSize: 13 }}>
+                {searchQuery.trim()
+                  ? "No matching results."
+                  : `No ${activeTab.toLowerCase()} yet.`}
+              </p>
             )}
             {results.map((item) => (
               <button
@@ -205,7 +216,7 @@ export default function SearchPage() {
             ))}
           </div>
         </section>
-      )}
+      ) : null}
 
       {/* RECENT SEARCHES CARD */}
       <section className="card recent-card">
@@ -241,17 +252,7 @@ export default function SearchPage() {
             <div
               className="card category-card"
               key={cat.title}
-              onClick={() => {
-                if (cat.filterType === "Projects") {
-                  router.push("/projects"); // ไปหน้า Projects
-                } else if (cat.filterType === "Meetings") {
-                  router.push("/meetings"); // ไปหน้า Meetings
-                } else if (cat.filterType === "Tasks") {
-                  router.push("/tasks"); // ไปหน้า Tasks
-                } else {
-                  setActiveTab(cat.filterType);
-                }
-              }}
+              onClick={() => setActiveTab(cat.filterType)}
             >
               <div className={`category-icon ${cat.iconClass}`}>
                 <Icon size={20} strokeWidth={2} />

@@ -1,7 +1,14 @@
 "use client";
 
-import { useParams, useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import MeetingHeader from "@/app/components/meetingRoom/MeetingHeader";
 import ParticipantGrid from "@/app/components/meetingRoom/ParticipantGrid";
@@ -13,11 +20,18 @@ import { useToast } from "@/app/components/ui/Toast";
 import { parseRouteId } from "@/app/lib/ids";
 import { useMeetingById } from "@/app/hooks/useMeetingById";
 import { useWebRtcMeeting } from "@/app/hooks/useWebRtcMeeting";
+import { useMeetingTranscription } from "@/app/hooks/useMeetingTranscription";
+import { useMeetingChat } from "@/app/hooks/useMeetingChat";
 import { useAuth } from "@/app/context/AuthContext";
 import { useRealtime } from "@/app/context/RealtimeContext";
+import { useActiveMeeting } from "@/app/context/ActiveMeetingContext";
 import { api } from "@/app/lib/api";
 import { mapMeeting } from "@/app/lib/map-meeting";
-import { meetingUiStatusFromRaw, preferMeetingStatus } from "@/app/lib/meeting-status";
+import {
+  meetingLifecycle,
+  meetingUiStatusFromRaw,
+  preferMeetingStatus,
+} from "@/app/lib/meeting-status";
 import type { MeetingStatus } from "@/app/types";
 
 type ActiveParticipant = {
@@ -32,6 +46,14 @@ function asRoomId(value: unknown): string {
   return Number.isInteger(id) && id > 0 ? String(id) : "";
 }
 
+function notifyMeetingEnded(meetingId: string) {
+  if (window.parent === window) return;
+  window.parent.postMessage(
+    { type: "meetflow-meeting-ended", meetingId },
+    window.location.origin
+  );
+}
+
 function uniqueActiveParticipants(people: ActiveParticipant[]): ActiveParticipant[] {
   const seen = new Set<number>();
   const next: ActiveParticipant[] = [];
@@ -43,35 +65,75 @@ function uniqueActiveParticipants(people: ActiveParticipant[]): ActiveParticipan
   return next;
 }
 
-function MeetingRoomInner() {
+function MeetingRoomInner({ compact = false }: { compact?: boolean }) {
   const params = useParams<{ id: string | string[] }>();
   const router = useRouter();
   const routeMeetingId = asRoomId(parseRouteId(params.id));
   const { meeting, loading, missing } = useMeetingById(params.id);
-  const { updateMeeting, addMeeting } = useApp();
+  const { addMeeting } = useApp();
   const { user } = useAuth();
-  const { joinMeetingPresence, leaveMeetingPresence, socketConnected, socketId, liveRoomSync } =
-    useRealtime();
+  const {
+    leaveMeetingPresence,
+    socketConnected,
+    liveRoomSync,
+    meetingStatusEvent,
+  } = useRealtime();
   const { showToast } = useToast();
-  const { stream, cameraOn, micOn, stopAll } = useMeetingRoom();
+  const {
+    stream,
+    outgoingStream,
+    cameraOn,
+    micOn,
+    screenSharing,
+    stopAll,
+  } = useMeetingRoom();
   const [ending, setEnding] = useState(false);
+  const [joining, setJoining] = useState(true);
+  const [joined, setJoined] = useState(false);
+  const [joinError, setJoinError] = useState<string | null>(null);
+  const joinedAtRef = useRef(0);
   const [roomStatus, setRoomStatus] = useState<MeetingStatus>(
     meeting?.status ?? "Upcoming"
   );
   const [activeParticipants, setActiveParticipants] = useState<ActiveParticipant[]>([]);
   const roomId = routeMeetingId || asRoomId(meeting?.id);
   const meetingRef = useRef(meeting);
-  meetingRef.current = meeting;
-  const { remotes, callError, leaveCall } = useWebRtcMeeting(
-    user && roomId ? roomId : null,
+  useEffect(() => {
+    meetingRef.current = meeting;
+  }, [meeting]);
+  const { remotes, callError, leaveCall, signalReady, emitMeetingEvent, onMeetingEvent, sendMeetingChat } =
+    useWebRtcMeeting(
+      user && roomId && joined ? roomId : null,
+      outgoingStream,
+      { cameraOn: cameraOn || screenSharing, micOn, screenSharing },
+      {
+        userId: user?.userId,
+        name: user?.fullName || user?.email,
+        email: user?.email,
+      }
+    );
+  const { lines: transcripts, error: transcriptError, listening } = useMeetingTranscription({
+    meetingId: roomId,
+    enabled: Boolean(user && roomId && joined),
+    micOn,
     stream,
-    { cameraOn, micOn },
-    {
-      userId: user?.userId,
-      name: user?.fullName || user?.email,
-      email: user?.email,
-    }
-  );
+    user,
+    signalReady,
+    emitMeetingEvent,
+    onMeetingEvent,
+  });
+  const {
+    messages: chatMessages,
+    sending: chatSending,
+    error: chatError,
+    loaded: chatLoaded,
+    send: sendChat,
+  } = useMeetingChat({
+    meetingId: roomId,
+    enabled: Boolean(user && roomId && joined),
+    sendMeetingChat,
+    onMeetingEvent,
+  });
 
   const refreshActiveParticipants = useCallback(async () => {
     if (!roomId) return;
@@ -95,9 +157,12 @@ function MeetingRoomInner() {
 
   useEffect(() => {
     if (!meeting?.status) return;
-    setRoomStatus((current) =>
-      meetingUiStatusFromRaw(preferMeetingStatus(current, meeting.status))
-    );
+    const timer = window.setTimeout(() => {
+      setRoomStatus((current) =>
+        meetingUiStatusFromRaw(preferMeetingStatus(current, meeting.status))
+      );
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [meeting?.status]);
 
   useEffect(() => {
@@ -105,33 +170,42 @@ function MeetingRoomInner() {
     let cancelled = false;
 
     const join = async () => {
+      setJoining(true);
+      setJoined(false);
+      setJoinError(null);
       const result = await api.joinMeetingRoom(roomId);
       if (cancelled) return;
-      if (result.ok && result.data) {
-        const status = meetingUiStatusFromRaw(result.data.status);
-        setRoomStatus(status);
-        const rows = result.data.activeParticipants ?? result.data.participants ?? [];
-        setActiveParticipants(
-          uniqueActiveParticipants(
-            rows.map((row) => ({
-              userId: Number(row.user_id),
-              name: row.full_name,
-              email: row.email,
-              profileImage: row.profile_image,
-            }))
-          )
-        );
-        const current = meetingRef.current;
-        if (current) addMeeting({ ...current, status });
-        const latest = await api.meeting(Number(roomId));
-        if (!cancelled && latest.ok && latest.data && current) {
-          addMeeting({
-            ...mapMeeting(latest.data, current.project),
-            status: meetingUiStatusFromRaw(
-              preferMeetingStatus(status, latest.data.status)
-            ),
-          });
-        }
+      if (!result.ok || !result.data) {
+        setJoining(false);
+        setJoinError(result.message || "Unable to join this meeting.");
+        return;
+      }
+      const status = meetingUiStatusFromRaw(result.data.status);
+      setRoomStatus(status);
+      const rows = result.data.activeParticipants ?? result.data.participants ?? [];
+      setActiveParticipants(
+        uniqueActiveParticipants(
+          rows.map((row) => ({
+            userId: Number(row.user_id),
+            name: row.full_name,
+            email: row.email,
+            profileImage: row.profile_image,
+          }))
+        )
+      );
+      joinedAtRef.current = Date.now();
+      setJoined(true);
+      setJoining(false);
+      const current = meetingRef.current;
+      if (current) addMeeting({ ...current, status });
+      const latest = await api.meeting(Number(roomId));
+      if (!cancelled && latest.ok && latest.data && current) {
+        addMeeting({
+          ...mapMeeting(latest.data, current.project),
+          status: meetingUiStatusFromRaw(
+            preferMeetingStatus(status, latest.data.status)
+          ),
+        });
       }
       if (!cancelled) await refreshActiveParticipants();
     };
@@ -144,54 +218,47 @@ function MeetingRoomInner() {
 
   useEffect(() => {
     if (!roomId || !user) return;
-    void refreshActiveParticipants();
+    const timer = window.setTimeout(
+      () => void refreshActiveParticipants(),
+      0
+    );
+    return () => window.clearTimeout(timer);
   }, [liveRoomSync, refreshActiveParticipants, roomId, socketConnected, user]);
 
   useEffect(() => {
-    const presenceMeetingId = roomId;
-    if (!presenceMeetingId || !user) return;
-    console.log("[LOCAL USER]", {
-      id: String(user.userId),
-      name: user.fullName || `${user.firstName} ${user.lastName}`.trim(),
-      email: user.email,
-    });
-    console.log("[ROOM USER]", {
-      meetingId: String(presenceMeetingId),
-      userId: user.userId,
-      userName: user.fullName,
-      socketId,
-    });
-    joinMeetingPresence(presenceMeetingId);
-    const onHide = () => leaveMeetingPresence(presenceMeetingId);
-    window.addEventListener("pagehide", onHide);
-    window.addEventListener("beforeunload", onHide);
-    return () => {
-      window.removeEventListener("pagehide", onHide);
-      window.removeEventListener("beforeunload", onHide);
-    };
-  }, [
-    roomId,
-    user,
-    socketConnected,
-    socketId,
-    joinMeetingPresence,
-    leaveMeetingPresence,
-  ]);
-
-  useEffect(() => {
-    for (const remote of remotes) {
-      console.log("[REMOTE USER RECEIVED]", {
-        id: String(remote.userId),
-        name: remote.fullName,
-        email: remote.email,
-        socketId: remote.socketId,
-      });
+    if (
+      !joined ||
+      ending ||
+      !meetingStatusEvent ||
+      meetingStatusEvent.meetingId !== roomId ||
+      meetingStatusEvent.receivedAt < joinedAtRef.current ||
+      meetingLifecycle(meetingStatusEvent.status) !== "ENDED"
+    ) {
+      return;
     }
-  }, [remotes]);
+    setEnding(true);
+    leaveCall();
+    stopAll();
+    leaveMeetingPresence(roomId);
+    void api.leaveMeetingCall(Number(roomId));
+    notifyMeetingEnded(roomId);
+    showToast("The host ended the meeting");
+    router.replace(`/meetings/${roomId}`);
+  }, [
+    ending,
+    joined,
+    leaveCall,
+    leaveMeetingPresence,
+    meetingStatusEvent,
+    roomId,
+    router,
+    showToast,
+    stopAll,
+  ]);
 
   if (loading) {
     return (
-      <div className="flex h-screen items-center justify-center bg-[#0b101b] text-white">
+      <div className="flex h-screen items-center justify-center bg-slate-50 text-slate-900 dark:bg-[#0b101b] dark:text-white">
         Loading meeting...
       </div>
     );
@@ -199,36 +266,65 @@ function MeetingRoomInner() {
 
   if (missing || !meeting) {
     return (
-      <div className="flex h-screen items-center justify-center bg-[#0b101b] text-white">
+      <div className="flex h-screen items-center justify-center bg-slate-50 text-slate-900 dark:bg-[#0b101b] dark:text-white">
         Meeting not found
+      </div>
+    );
+  }
+
+  if (joining) {
+    return (
+      <div className="flex h-screen items-center justify-center bg-slate-50 text-slate-900 dark:bg-[#0b101b] dark:text-white">
+        Joining meeting...
+      </div>
+    );
+  }
+
+  if (joinError || !joined) {
+    return (
+      <div className="flex h-screen flex-col items-center justify-center gap-4 bg-slate-50 px-6 text-center text-slate-900 dark:bg-[#0b101b] dark:text-white">
+        <p className="text-rose-400">{joinError || "Unable to join this meeting."}</p>
+        <button
+          type="button"
+          className="rounded-full bg-blue-600 px-5 py-2 font-medium hover:bg-blue-700"
+          onClick={() => router.replace(`/meetings/${meeting.id}`)}
+        >
+          Back to meeting
+        </button>
       </div>
     );
   }
 
   const liveMeeting = { ...meeting, status: roomStatus };
 
-  const handleEnd = () => {
+  const handleEnd = async () => {
+    if (ending) return;
     setEnding(true);
-    leaveCall();
-    stopAll();
-    leaveMeetingPresence(roomId);
-    void api.leaveMeetingCall(meeting.id);
-    const isHost = Boolean(user && meeting.createdBy && user.userId === meeting.createdBy);
-    if (isHost) {
-      void api.cancelMeetingCall(meeting.id);
-      void updateMeeting(meeting.id, { status: "Past" });
+    try {
+      await api.leaveMeetingCall(meeting.id);
+      leaveCall();
+      stopAll();
+      leaveMeetingPresence(roomId);
+      notifyMeetingEnded(roomId);
+      showToast("You left the meeting");
+      router.push(`/meetings/${meeting.id}`);
+    } catch (error) {
+      setEnding(false);
+      showToast(
+        error instanceof Error ? error.message : "Unable to leave the meeting.",
+        "error"
+      );
     }
-    showToast(isHost ? "Meeting ended" : "You left the meeting");
-    router.push(`/meetings/${meeting.id}`);
   };
 
   return (
-    <div className="flex h-screen w-full min-w-0 overflow-hidden bg-[#0b101b]">
+    <div className="flex h-screen w-full min-w-0 overflow-hidden bg-slate-50 dark:bg-[#0b101b]">
       <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <MeetingHeader
           meeting={liveMeeting}
           remotes={remotes}
           activeParticipants={activeParticipants}
+          compact={compact}
         />
         <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
           <ParticipantGrid
@@ -244,15 +340,77 @@ function MeetingRoomInner() {
           extraError={callError}
         />
       </div>
-      <MeetingSidebar meeting={liveMeeting} />
+      <div className="hidden min-[700px]:flex">
+        <MeetingSidebar
+          meeting={liveMeeting}
+          transcripts={transcripts}
+          transcriptError={transcriptError}
+          listening={listening}
+          timezone={user?.timezone}
+          currentUserId={user?.userId}
+          chatMessages={chatMessages}
+          chatLoaded={chatLoaded}
+          chatSending={chatSending}
+          chatError={chatError}
+          onSendChat={sendChat}
+        />
+      </div>
+    </div>
+  );
+}
+
+function ActiveMeetingRoute() {
+  const params = useParams<{ id: string | string[] }>();
+  const meetingId = asRoomId(parseRouteId(params.id));
+  const { openActiveMeeting } = useActiveMeeting();
+
+  useEffect(() => {
+    if (meetingId) openActiveMeeting(meetingId);
+  }, [meetingId, openActiveMeeting]);
+
+  return <div className="h-screen bg-slate-50 dark:bg-[#0b101b]" />;
+}
+
+function MeetingRoomEntry() {
+  const searchParams = useSearchParams();
+  const embedded = searchParams.get("embedded") === "1";
+  const compact = useSyncExternalStore(
+    (onChange) => {
+      window.addEventListener("resize", onChange);
+      return () => window.removeEventListener("resize", onChange);
+    },
+    () => window.innerWidth < 700,
+    () => false
+  );
+
+  useEffect(() => {
+    if (!embedded) return;
+    const previousHtmlOverflow = document.documentElement.style.overflow;
+    const previousBodyOverflow = document.body.style.overflow;
+    document.documentElement.style.overflow = "hidden";
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.documentElement.style.overflow = previousHtmlOverflow;
+      document.body.style.overflow = previousBodyOverflow;
+    };
+  }, [embedded]);
+
+  if (!embedded) {
+    return <ActiveMeetingRoute />;
+  }
+  return (
+    <div className="fixed inset-0 z-50 overflow-hidden bg-slate-50 dark:bg-[#0b101b]">
+      <MeetingRoomProvider>
+        <MeetingRoomInner compact={compact} />
+      </MeetingRoomProvider>
     </div>
   );
 }
 
 export default function MeetingRoomPage() {
   return (
-    <MeetingRoomProvider>
-      <MeetingRoomInner />
-    </MeetingRoomProvider>
+    <Suspense fallback={<div className="h-screen bg-slate-50 dark:bg-[#0b101b]" />}>
+      <MeetingRoomEntry />
+    </Suspense>
   );
 }

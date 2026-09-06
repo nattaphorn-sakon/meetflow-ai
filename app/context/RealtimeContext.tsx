@@ -9,13 +9,20 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { io, type Socket } from "socket.io-client";
 
+import IncomingMeetingCall from "@/app/components/meetingRoom/IncomingMeetingCall";
 import { useToast } from "@/app/components/ui/Toast";
 import { useApp } from "@/app/context/AppContext";
 import { useAuth } from "@/app/context/AuthContext";
-import { api, type NotificationDto } from "@/app/lib/api";
+import {
+  api,
+  type DirectMessageDto,
+  type IncomingCallDto,
+  type NotificationDto,
+} from "@/app/lib/api";
+import { parseDirectMessage } from "@/app/lib/direct-message";
 import { NOTIFICATION_TYPES, REALTIME_EVENTS } from "@/lib/notification-types";
 import {
   meetingPresenceId,
@@ -23,6 +30,24 @@ import {
 } from "@/app/lib/meeting-presence-id";
 
 type MeetingPresenceMap = Record<string, number>;
+type MeetingStatusEvent = {
+  meetingId: string;
+  status: string;
+  receivedAt: number;
+} | null;
+
+export type FloatingChatPeer = {
+  id: number;
+  name: string;
+  avatar: string | null;
+  online?: boolean;
+};
+
+export type DirectMessageTypingEvent = {
+  senderUserId: number;
+  recipientUserId: number;
+  typing: boolean;
+};
 
 type RealtimeContextValue = {
   callStatusVersion: number;
@@ -33,6 +58,19 @@ type RealtimeContextValue = {
   joinMeetingPresence: (meetingId: number | string) => void;
   leaveMeetingPresence: (meetingId: number | string) => void;
   liveRoomSync: number;
+  meetingStatusEvent: MeetingStatusEvent;
+  unreadDirectMessageCount: number;
+  refreshDirectMessageUnread: () => Promise<void>;
+  floatingChatPeer: FloatingChatPeer | null;
+  openDirectChat: (peer: FloatingChatPeer) => void;
+  closeDirectChat: () => void;
+  subscribeDirectMessage: (
+    handler: (message: DirectMessageDto) => void
+  ) => () => void;
+  subscribeDirectMessageTyping: (
+    handler: (event: DirectMessageTypingEvent) => void
+  ) => () => void;
+  subscribeDirectMessageRead: (handler: () => void) => () => void;
 };
 
 const RealtimeContext = createContext<RealtimeContextValue>({
@@ -44,6 +82,15 @@ const RealtimeContext = createContext<RealtimeContextValue>({
   joinMeetingPresence: () => undefined,
   leaveMeetingPresence: () => undefined,
   liveRoomSync: 0,
+  meetingStatusEvent: null,
+  unreadDirectMessageCount: 0,
+  refreshDirectMessageUnread: async () => undefined,
+  floatingChatPeer: null,
+  openDirectChat: () => undefined,
+  closeDirectChat: () => undefined,
+  subscribeDirectMessage: () => () => undefined,
+  subscribeDirectMessageTyping: () => () => undefined,
+  subscribeDirectMessageRead: () => () => undefined,
 });
 
 function signalingUrl() {
@@ -65,6 +112,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
   const { ingestNotification, refresh } = useApp();
   const { showToast } = useToast();
   const pathname = usePathname();
+  const router = useRouter();
   const [callStatusVersion, setCallStatusVersion] = useState(0);
   const [presenceByMeeting, setPresenceByMeeting] = useState<MeetingPresenceMap>(
     {}
@@ -72,36 +120,60 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
   const [socketConnected, setSocketConnected] = useState(false);
   const [socketId, setSocketId] = useState<string | null>(null);
   const [liveRoomSync, setLiveRoomSync] = useState(0);
+  const [meetingStatusEvent, setMeetingStatusEvent] =
+    useState<MeetingStatusEvent>(null);
+  const [unreadDirectMessageCount, setUnreadDirectMessageCount] = useState(0);
+  const [floatingChatPeer, setFloatingChatPeer] =
+    useState<FloatingChatPeer | null>(null);
+  const [incomingCall, setIncomingCall] = useState<IncomingCallDto | null>(null);
+  const [incomingCallBusy, setIncomingCallBusy] = useState<
+    "join" | "decline" | null
+  >(null);
   const socketRef = useRef<Socket | null>(null);
   const joinedPresenceRef = useRef<string | null>(null);
   const heartbeatRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const userIdRef = useRef<number | undefined>(user?.userId);
-  userIdRef.current = user?.userId;
   const ingestNotificationRef = useRef(ingestNotification);
-  ingestNotificationRef.current = ingestNotification;
   const refreshRef = useRef(refresh);
-  refreshRef.current = refresh;
   const showToastRef = useRef(showToast);
-  showToastRef.current = showToast;
+  const dmListenersRef = useRef(new Set<(message: DirectMessageDto) => void>());
+  const dmTypingListenersRef = useRef(
+    new Set<(event: DirectMessageTypingEvent) => void>()
+  );
+  const dmReadListenersRef = useRef(new Set<() => void>());
+  const refreshDirectMessageUnread = useCallback(async () => {
+    const result = await api.directMessageInbox();
+    if (result.ok && result.data) {
+      setUnreadDirectMessageCount(result.data.unreadCount);
+    }
+  }, []);
+
+  const openDirectChat = useCallback((peer: FloatingChatPeer) => {
+    setFloatingChatPeer(peer);
+  }, []);
+
+  const closeDirectChat = useCallback(() => {
+    setFloatingChatPeer(null);
+  }, []);
+
+  useEffect(() => {
+    userIdRef.current = user?.userId;
+    ingestNotificationRef.current = ingestNotification;
+    refreshRef.current = refresh;
+    showToastRef.current = showToast;
+  }, [ingestNotification, refresh, showToast, user?.userId]);
 
   const joinMeetingPresence = useCallback((meetingId: number | string) => {
     const key = meetingPresenceId(meetingId);
     if (!key) return;
     joinedPresenceRef.current = key;
     const socket = socketRef.current;
-    console.log("[ROOM]", {
-      meetingId: key,
-      authenticatedUserId: userIdRef.current,
-      socketConnected: Boolean(socket?.connected),
-      socketId: socket?.id ?? null,
-    });
     socket?.emit(REALTIME_EVENTS.meetingPresenceJoin, {
       meetingId: key,
       userId: userIdRef.current,
     });
     void api.joinLivePresence(key).then((result) => {
       if (!result.ok || !result.data) return;
-      console.log("[SERVER PRESENCE]", result.data);
       setPresenceByMeeting(result.data.meetings);
     });
     if (heartbeatRef.current) {
@@ -168,10 +240,6 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       socket.on("connect", () => {
         setSocketConnected(true);
         setSocketId(socket.id ?? null);
-        console.log("[MEETINGS SOCKET]", {
-          connected: socket.connected,
-          socketId: socket.id,
-        });
         requestSnapshot(socket);
         emitJoinIfNeeded(socket);
       });
@@ -187,6 +255,22 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
         showToastRef.current(payload.notification.title, "info");
       });
 
+      socket.on(REALTIME_EVENTS.meetingCall, (payload: IncomingCallDto) => {
+        if (!payload?.meeting_call_id) return;
+        setIncomingCall(payload);
+      });
+      socket.on(
+        REALTIME_EVENTS.meetingCallCancelled,
+        (payload: { meeting_call_id?: number }) => {
+          setIncomingCall((current) =>
+            !current ||
+            (payload.meeting_call_id &&
+              current.meeting_call_id !== payload.meeting_call_id)
+              ? current
+              : null
+          );
+        }
+      );
       socket.on(REALTIME_EVENTS.meetingCallStatus, () => {
         setCallStatusVersion((value) => value + 1);
       });
@@ -198,9 +282,19 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       });
       const onSnapshot = (payload: unknown) => {
         const next = parsePresenceSnapshot(payload);
-        console.log("[PRESENCE SNAPSHOT]", { raw: payload, parsed: next });
         if (Object.keys(next).length === 0) return;
         setPresenceByMeeting((current) => ({ ...current, ...next }));
+      };
+      const syncMeetingPresence = (payload: {
+        meetingId?: unknown;
+        activeParticipantCount?: unknown;
+      }) => {
+        const update = applyPresenceUpdate(payload);
+        if (!update) return;
+        setPresenceByMeeting((current) => ({
+          ...current,
+          [update.meetingId]: update.activeParticipantCount,
+        }));
       };
       socket.on(REALTIME_EVENTS.meetingPresenceSnapshot, onSnapshot);
       socket.on(REALTIME_EVENTS.meetingPresenceGetAll, onSnapshot);
@@ -208,32 +302,38 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       socket.on(
         REALTIME_EVENTS.meetingPresenceUpdate,
         (payload: { meetingId?: unknown; activeParticipantCount?: unknown }) => {
-          const update = applyPresenceUpdate(payload);
-          console.log("[MEETINGS PAGE]", { event: "meeting:presence:update", raw: payload, update });
-          if (!update) return;
-          setPresenceByMeeting((current) => {
-            const next = {
-              ...current,
-              [update.meetingId]: update.activeParticipantCount,
-            };
-            console.log("[MEETINGS PAGE]", {
-              presenceByMeetingId: next,
-              meetingId: update.meetingId,
-              activeCount: update.activeParticipantCount,
-            });
-            return next;
-          });
+          syncMeetingPresence(payload);
         }
       );
       socket.on(REALTIME_EVENTS.workspaceInvitationResponded, () => {
         void refreshRef.current();
       });
-      socket.on(REALTIME_EVENTS.meetingStatusChanged, (payload: { meetingId?: unknown; status?: string }) => {
+      socket.on(REALTIME_EVENTS.workspaceOwnershipResponded, () => {
+        void refreshRef.current();
+      });
+      socket.on(REALTIME_EVENTS.meetingStatusChanged, (payload: {
+        meetingId?: unknown;
+        status?: string;
+        activeParticipantCount?: unknown;
+      }) => {
         if (!payload?.status) return;
+        syncMeetingPresence(payload);
+        const meetingId = meetingPresenceId(payload.meetingId);
+        if (meetingId) {
+          setMeetingStatusEvent({
+            meetingId,
+            status: payload.status,
+            receivedAt: Date.now(),
+          });
+        }
         setLiveRoomSync((value) => value + 1);
         void refreshRef.current();
       });
-      socket.on(REALTIME_EVENTS.meetingParticipantsUpdated, () => {
+      socket.on(REALTIME_EVENTS.meetingParticipantsUpdated, (payload: {
+        meetingId?: unknown;
+        activeParticipantCount?: unknown;
+      }) => {
+        syncMeetingPresence(payload);
         setLiveRoomSync((value) => value + 1);
         void refreshRef.current();
       });
@@ -249,6 +349,24 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
           if (payload?.notification) ingestNotificationRef.current(payload.notification);
         }
       );
+      socket.on(REALTIME_EVENTS.directMessage, (payload: unknown) => {
+        const next = parseDirectMessage(payload);
+        if (!next) return;
+        for (const listener of dmListenersRef.current) listener(next);
+        const myId = userIdRef.current;
+        if (!myId || next.sender.id === myId) return;
+        void refreshDirectMessageUnread();
+      });
+      socket.on(
+        REALTIME_EVENTS.directMessageTyping,
+        (payload: DirectMessageTypingEvent) => {
+          if (!payload?.senderUserId) return;
+          for (const listener of dmTypingListenersRef.current) listener(payload);
+        }
+      );
+      socket.on(REALTIME_EVENTS.directMessageRead, () => {
+        for (const listener of dmReadListenersRef.current) listener();
+      });
 
       if (socket.connected) {
         requestSnapshot(socket);
@@ -263,7 +381,62 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       socketRef.current?.disconnect();
       socketRef.current = null;
     };
+  }, [ready, refreshDirectMessageUnread, user?.userId]);
+
+  useEffect(() => {
+    if (!ready || !user) return;
+    const initial = window.setTimeout(() => {
+      void refreshDirectMessageUnread();
+    }, 0);
+    const timer = window.setInterval(() => {
+      void refreshDirectMessageUnread();
+    }, 15_000);
+    return () => {
+      window.clearTimeout(initial);
+      window.clearInterval(timer);
+    };
+  }, [ready, refreshDirectMessageUnread, user?.userId]);
+
+  useEffect(() => {
+    if (!ready || !user) return;
+    void api.heartbeatPresence();
+    const timer = window.setInterval(() => {
+      void api.heartbeatPresence();
+    }, 8000);
+    return () => window.clearInterval(timer);
   }, [ready, user?.userId]);
+
+  useEffect(() => {
+    if (!ready || !user) return;
+    let cancelled = false;
+    const pullIncomingCall = async () => {
+      const result = await api.incomingCalls();
+      if (cancelled || !result.ok || !result.data) return;
+      setIncomingCall(result.data[0] ?? null);
+    };
+    void pullIncomingCall();
+    const timer = window.setInterval(() => {
+      void pullIncomingCall();
+    }, 5000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [ready, user?.userId]);
+
+  useEffect(() => {
+    if (!incomingCall?.expires_at) return;
+    const delay = Math.max(
+      0,
+      new Date(incomingCall.expires_at).getTime() - Date.now()
+    );
+    const timer = window.setTimeout(() => {
+      void api.missMeetingCall(incomingCall.meeting_call_id);
+      setIncomingCall(null);
+      setIncomingCallBusy(null);
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [incomingCall]);
 
   useEffect(() => {
     if (!ready || !user) return;
@@ -272,7 +445,6 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       const result = await api.livePresence();
       if (cancelled || !result.ok || !result.data) return;
       const next = parsePresenceSnapshot(result.data);
-      console.log("[MEETINGS PAGE]", { presenceByMeetingId: next });
       setPresenceByMeeting(next);
     };
     void pull();
@@ -302,15 +474,60 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     }
   }, [joinMeetingPresence, leaveMeetingPresence, pathname]);
 
-  useEffect(() => {
-    if (!pathname.startsWith("/meetings") || !socketConnected) return;
-    const socket = socketRef.current;
-    console.log("[MEETINGS SOCKET]", {
-      connected: Boolean(socket?.connected),
-      socketId: socket?.id ?? null,
-      presenceByMeetingId: presenceByMeeting,
-    });
-  }, [pathname, presenceByMeeting, socketConnected]);
+  const joinIncomingCall = useCallback(async () => {
+    if (!incomingCall || incomingCallBusy) return;
+    setIncomingCallBusy("join");
+    const result = await api.joinMeetingCall(incomingCall.meeting_call_id);
+    if (!result.ok || !result.data) {
+      showToast(result.message || "Unable to join this call.", "error");
+      setIncomingCallBusy(null);
+      return;
+    }
+    const meetingId = result.data.meeting_id;
+    setIncomingCall(null);
+    setIncomingCallBusy(null);
+    router.push(`/meetings/${meetingId}/room`);
+  }, [incomingCall, incomingCallBusy, router, showToast]);
+
+  const subscribeDirectMessage = useCallback(
+    (handler: (message: DirectMessageDto) => void) => {
+      dmListenersRef.current.add(handler);
+      return () => {
+        dmListenersRef.current.delete(handler);
+      };
+    },
+    []
+  );
+
+  const subscribeDirectMessageTyping = useCallback(
+    (handler: (event: DirectMessageTypingEvent) => void) => {
+      dmTypingListenersRef.current.add(handler);
+      return () => {
+        dmTypingListenersRef.current.delete(handler);
+      };
+    },
+    []
+  );
+
+  const subscribeDirectMessageRead = useCallback((handler: () => void) => {
+    dmReadListenersRef.current.add(handler);
+    return () => {
+      dmReadListenersRef.current.delete(handler);
+    };
+  }, []);
+
+  const declineIncomingCall = useCallback(async () => {
+    if (!incomingCall || incomingCallBusy) return;
+    setIncomingCallBusy("decline");
+    const result = await api.declineMeetingCall(incomingCall.meeting_call_id);
+    if (!result.ok) {
+      showToast(result.message || "Unable to decline this call.", "error");
+      setIncomingCallBusy(null);
+      return;
+    }
+    setIncomingCall(null);
+    setIncomingCallBusy(null);
+  }, [incomingCall, incomingCallBusy, showToast]);
 
   return (
     <RealtimeContext.Provider
@@ -323,9 +540,26 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
         joinMeetingPresence,
         leaveMeetingPresence,
         liveRoomSync,
+        meetingStatusEvent,
+        unreadDirectMessageCount,
+        refreshDirectMessageUnread,
+        floatingChatPeer,
+        openDirectChat,
+        closeDirectChat,
+        subscribeDirectMessage,
+        subscribeDirectMessageTyping,
+        subscribeDirectMessageRead,
       }}
     >
       {children}
+      {incomingCall ? (
+        <IncomingMeetingCall
+          call={incomingCall}
+          busy={incomingCallBusy}
+          onJoin={() => void joinIncomingCall()}
+          onDecline={() => void declineIncomingCall()}
+        />
+      ) : null}
     </RealtimeContext.Provider>
   );
 }

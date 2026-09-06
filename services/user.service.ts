@@ -4,14 +4,17 @@ import { isDuplicateError } from "@/lib/api-response";
 import { getPool } from "@/lib/db";
 import { HttpError } from "@/lib/http";
 import { hashPassword } from "@/lib/password";
+import { normalizeEmail } from "@/lib/email";
 import {
   asNullableString,
   asNumber,
   asString,
   insertRow,
+  pickCol,
   type SqlParams,
 } from "@/lib/schema";
 import type { SessionUser } from "@/lib/auth-server";
+import { getUserPresence } from "@/lib/app-presence";
 
 export type PublicUser = {
   user_id: number;
@@ -32,7 +35,7 @@ export async function createUser(input: {
   try {
     await insertRow("users", {
       full_name: input.full_name,
-      email: input.email,
+      email: normalizeEmail(input.email),
       password_hash,
       role: "user",
       status: "active",
@@ -152,6 +155,54 @@ export async function getPublicUserById(userId: number): Promise<PublicUser> {
   );
   if (!rows[0]) throw new HttpError(404, "User not found");
   return mapPublicSearchRow(rows[0]);
+}
+
+export type PublicUserProfile = PublicUser & {
+  workspaces: { workspace_id: number; name: string }[];
+  online: boolean;
+  last_seen_at: string | null;
+};
+
+export async function getPublicUserForViewer(
+  viewerId: number,
+  targetId: number
+): Promise<PublicUserProfile> {
+  if (viewerId !== targetId) {
+    const [shared] = await getPool().execute<RowDataPacket[]>(
+      `SELECT 1
+       FROM workspace_members viewer
+       INNER JOIN workspace_members target
+         ON target.workspace_id = viewer.workspace_id
+       WHERE viewer.user_id = ? AND target.user_id = ?
+       LIMIT 1`,
+      [viewerId, targetId]
+    );
+    if (!shared[0]) throw new HttpError(404, "User not found");
+  }
+  const person = await getPublicUserById(targetId);
+  const workspaceName =
+    (await pickCol("workspaces", ["workspace_name", "name", "title"])) ??
+    "workspace_name";
+  const [workspaceRows] = await getPool().execute<RowDataPacket[]>(
+    `SELECT DISTINCT w.workspace_id, w.\`${workspaceName}\` AS workspace_name
+     FROM workspace_members viewer
+     INNER JOIN workspace_members target
+       ON target.workspace_id = viewer.workspace_id
+     INNER JOIN workspaces w ON w.workspace_id = viewer.workspace_id
+     WHERE viewer.user_id = ? AND target.user_id = ?
+     ORDER BY w.workspace_id ASC`,
+    [viewerId, targetId]
+  );
+  const presence = await getUserPresence(targetId);
+  return {
+    ...person,
+    workspaces: workspaceRows.map((row) => ({
+      workspace_id: asNumber(row.workspace_id),
+      name: asString(row.workspace_name),
+    })),
+    online: presence.online,
+    last_seen_at: presence.lastSeenAt,
+  };
 }
 
 export async function assertUserExists(userId: number): Promise<void> {

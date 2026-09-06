@@ -22,57 +22,66 @@ export function useMeetingById(rawId: string | string[] | undefined) {
 
   useEffect(() => {
     if (!id) {
-      setRemote(null);
-      setLookup("missing");
-      return;
-    }
-    let cancelled = false;
-    setLookup(fromList ? "ok" : "loading");
-    void api.meeting(id).then((result) => {
-      if (cancelled) return;
-      if (result.ok && result.data && numericMeetingId(result.data.meeting_id) === id) {
-        const projectTitle =
-          projects.find((project) => project.id === Number(result.data?.project_id))
-            ?.title ??
-          fromList?.project ??
-          "General";
-        const mapped = mapMeeting(result.data, projectTitle);
-        setRemote((current) => ({
-          ...mapped,
-          status: meetingUiStatusFromRaw(
-            preferMeetingStatus(
-              current?.status ?? fromList?.status,
-              mapped.status
-            )
-          ),
-        }));
-        addMeeting({
-          ...mapped,
-          status: meetingUiStatusFromRaw(
-            preferMeetingStatus(fromList?.status, mapped.status)
-          ),
-        });
-        setLookup("ok");
-        return;
-      }
-      if (result.status === 404 || result.status === 400) {
+      const timer = window.setTimeout(() => {
         setRemote(null);
         setLookup("missing");
-        return;
-      }
-      setLookup(fromList ? "ok" : "missing");
-    });
+      }, 0);
+      return () => window.clearTimeout(timer);
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      setLookup(fromList ? "ok" : "loading");
+      void api.meeting(id).then((result) => {
+        if (cancelled) return;
+        if (result.ok && result.data && numericMeetingId(result.data.meeting_id) === id) {
+          const projectTitle =
+            projects.find((project) => project.id === Number(result.data?.project_id))
+              ?.title ??
+            fromList?.project ??
+            "General";
+          const mapped = mapMeeting(result.data, projectTitle);
+          setRemote((current) => ({
+            ...mapped,
+            status: meetingUiStatusFromRaw(
+              preferMeetingStatus(
+                current?.status ?? fromList?.status,
+                mapped.status
+              )
+            ),
+          }));
+          addMeeting({
+            ...mapped,
+            status: meetingUiStatusFromRaw(
+              preferMeetingStatus(fromList?.status, mapped.status)
+            ),
+          });
+          setLookup("ok");
+          return;
+        }
+        if (result.status === 404 || result.status === 400) {
+          setRemote(null);
+          setLookup("missing");
+          return;
+        }
+        setLookup(fromList ? "ok" : "missing");
+      });
+    }, 0);
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
     // fromList is used only as a fallback snapshot for the request.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
   const meetingBase = remote ?? fromList ?? null;
+  const resolvedProjectTitle = meetingBase?.projectId
+    ? projects.find((project) => project.id === meetingBase.projectId)?.title
+    : undefined;
   const meeting = meetingBase
     ? {
         ...meetingBase,
+        project: resolvedProjectTitle ?? meetingBase.project,
         status: meetingUiStatusFromRaw(
           preferMeetingStatus(fromList?.status, meetingBase.status)
         ),

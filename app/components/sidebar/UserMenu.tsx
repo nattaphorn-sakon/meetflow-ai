@@ -105,6 +105,7 @@ export default function UserMenu({
       >
         <div className="flex items-center gap-2.5">
           <UserAvatar
+            profileLink={false}
             src={avatarUrl}
             name={name}
             email={email}
@@ -115,7 +116,10 @@ export default function UserMenu({
           />
 
           <div className="min-w-0 text-left">
-            <p className="truncate text-sm font-semibold text-[var(--mf-text)]">
+            <p
+              data-no-translate="true"
+              className="truncate text-sm font-semibold text-[var(--mf-text)]"
+            >
               {name}
             </p>
 

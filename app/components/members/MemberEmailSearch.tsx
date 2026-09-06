@@ -81,6 +81,7 @@ export default function MemberEmailSearch({
               className="flex w-full items-center gap-3 rounded-xl border px-3 py-2"
             >
               <UserAvatar
+                profileLink={false}
                 src={user.profile_image}
                 userId={user.user_id}
                 email={user.email}

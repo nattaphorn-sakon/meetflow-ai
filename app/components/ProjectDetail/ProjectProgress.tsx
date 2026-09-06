@@ -2,18 +2,23 @@ type ProjectProgressProps = {
   project: {
     progress: number;
     tasks: number;
+    taskSummary?: {
+      todo: number;
+      inProgress: number;
+      completed: number;
+    };
   };
 };
 
 export default function ProjectProgress({
   project,
 }: ProjectProgressProps) {
-  const completed = Math.round((project.tasks * project.progress) / 100);
-  const inProgress = Math.max(
-    Math.round((project.tasks - completed) * 0.6),
-    0
-  );
-  const todo = project.tasks - completed - inProgress;
+  const completed = project.taskSummary?.completed
+    ?? Math.round((project.tasks * project.progress) / 100);
+  const inProgress = project.taskSummary?.inProgress
+    ?? Math.max(Math.round((project.tasks - completed) * 0.6), 0);
+  const todo = project.taskSummary?.todo
+    ?? Math.max(project.tasks - completed - inProgress, 0);
 
   return (
     <div className="rounded-3xl border border-gray-200 bg-white p-8">

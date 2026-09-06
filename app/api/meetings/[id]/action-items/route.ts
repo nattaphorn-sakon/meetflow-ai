@@ -8,20 +8,22 @@ import {
 } from "@/lib/http";
 import { actionItemSchema } from "@/lib/validation";
 import {
-  createActionItem,
-  listActionItems,
-} from "@/services/meeting.service";
+  createMeetingActionItem,
+  listMeetingActionItems,
+} from "@/services/ai-task.service";
 
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
   return routeHandler(async () => {
     const user = await requireAuth();
+    const sessionDate = new URL(request.url).searchParams.get("date") ?? undefined;
     return jsonSuccess(
-      await listActionItems(
+      await listMeetingActionItems(
         parseIdParam((await context.params).id, "meeting id"),
-        user.user_id
+        user.user_id,
+        sessionDate
       )
     );
   });
@@ -36,7 +38,7 @@ export async function POST(
     const meetingId = parseIdParam((await context.params).id, "meeting id");
     const body = parseBody(actionItemSchema, await readJson(request));
     return jsonSuccess(
-      await createActionItem(meetingId, user.user_id, body.text),
+      await createMeetingActionItem(meetingId, user.user_id, body.text),
       201
     );
   });

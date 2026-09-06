@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from "react";
 
+import ProfileLink from "@/app/components/ui/ProfileLink";
 import { useLivePerson } from "@/app/hooks/useLivePerson";
 import { getAvatarColor, getUserInitials } from "@/app/lib/avatar";
+import { toUserId } from "@/lib/user-id";
 
 type UserAvatarProps = {
   src?: string | null;
@@ -16,6 +18,7 @@ type UserAvatarProps = {
   className?: string;
   alt?: string;
   liveIdentity?: boolean;
+  profileLink?: boolean;
 };
 
 export default function UserAvatar({
@@ -29,6 +32,7 @@ export default function UserAvatar({
   className = "",
   alt = "",
   liveIdentity = true,
+  profileLink = true,
 }: UserAvatarProps) {
   const live = useLivePerson({
     userId,
@@ -62,7 +66,7 @@ export default function UserAvatar({
   const color = getAvatarColor(userId, person.email || person.name || undefined);
   const showImage = Boolean(image) && !failed;
 
-  return (
+  const avatar = (
     <span
       className={`relative inline-flex aspect-square shrink-0 overflow-hidden ${className}`}
       style={showImage ? undefined : { backgroundColor: color }}
@@ -86,4 +90,9 @@ export default function UserAvatar({
       )}
     </span>
   );
+
+  if (profileLink && toUserId(userId)) {
+    return <ProfileLink userId={userId}>{avatar}</ProfileLink>;
+  }
+  return avatar;
 }

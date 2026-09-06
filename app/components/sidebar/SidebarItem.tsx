@@ -8,6 +8,7 @@ type Props = {
   title: string;
   icon: LucideIcon;
   active?: boolean;
+  badge?: number;
 };
 
 export default function SidebarItem({
@@ -15,6 +16,7 @@ export default function SidebarItem({
   title,
   icon: Icon,
   active,
+  badge = 0,
 }: Props) {
   return (
     <Link
@@ -30,7 +32,12 @@ export default function SidebarItem({
         size={18}
         className={active ? "text-[#3B5BFF]" : "text-gray-500"}
       />
-      {title}
+      <span className="min-w-0 flex-1 truncate">{title}</span>
+      {badge > 0 ? (
+        <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[#5865F2] px-1.5 text-[10px] font-bold text-white">
+          {badge > 99 ? "99+" : badge}
+        </span>
+      ) : null}
     </Link>
   );
 }

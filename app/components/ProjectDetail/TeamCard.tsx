@@ -2,6 +2,7 @@
 
 import type { Project } from "@/app/types";
 import UserAvatar from "@/app/components/ui/UserAvatar";
+import ProfileLink from "@/app/components/ui/ProfileLink";
 import { LivePersonLabel } from "@/app/components/ui/LivePersonLabel";
 
 type TeamCardProps = {
@@ -33,8 +34,12 @@ export default function TeamCard({
       <div className="space-y-5">
         {project.members.map((member) => (
           <div key={member.userId ?? member.email ?? member.name} className="flex items-center justify-between gap-4">
-            <div className="flex items-center gap-4">
+            <ProfileLink
+              userId={member.userId}
+              className="flex items-center gap-4"
+            >
               <UserAvatar
+                profileLink={false}
                 src={member.profileImage}
                 userId={member.userId}
                 email={member.email}
@@ -42,12 +47,12 @@ export default function TeamCard({
                 className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-full text-sm font-semibold text-white"
               />
               <div>
-                <h3 className="font-medium text-gray-900">
+                <h3 className="font-medium text-gray-900 hover:underline">
                   <LivePersonLabel userId={member.userId} name={member.name} email={member.email} />
                 </h3>
                 <p className="text-sm text-gray-500">{member.role}</p>
               </div>
-            </div>
+            </ProfileLink>
             {onRemoveMember && (
               <button
                 type="button"

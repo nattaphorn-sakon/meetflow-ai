@@ -40,7 +40,10 @@ export function mapMeeting(row: MeetingDto, projectTitle: string): Meeting {
     creator,
     ai: row.ai_enabled,
     status: meetingUiStatus(row),
+    liveStartedAt: row.live_started_at,
+    liveEndedAt: row.live_ended_at,
     description: row.description,
+    notes: row.notes,
     members: (row.participants ?? []).map((member) => ({
       userId: numericId(member.user_id) || undefined,
       initials: initialsFromName(member.full_name || "Unknown User"),

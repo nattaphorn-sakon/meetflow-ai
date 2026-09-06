@@ -19,6 +19,7 @@ import {
   assertCanStartMeeting,
   assertMeetingParticipantOrOrganizer,
   getMeetingRow,
+  listActiveRoomParticipants,
   listMeetingParticipants,
   mapMeeting,
 } from "@/services/meeting.service";
@@ -116,7 +117,13 @@ export async function startMeetingCall(meetingId: number, callerUserId: number) 
   const ctx = await loadCallContext(meetingId);
   const caller = await getPublicUserById(callerUserId);
   const participants = await listMeetingParticipants(meetingId);
-  const targets = participants.filter((item) => item.user_id !== callerUserId);
+  const activeUserIds = new Set(
+    (await listActiveRoomParticipants(meetingId)).map((item) => item.user_id)
+  );
+  const targets = participants.filter(
+    (item) =>
+      item.user_id !== callerUserId && !activeUserIds.has(item.user_id)
+  );
   const calls: MeetingCallRecord[] = [];
   const expires = new Date(Date.now() + CALL_TIMEOUT_MS);
 

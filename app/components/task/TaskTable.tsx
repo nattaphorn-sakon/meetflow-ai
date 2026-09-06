@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { Flag } from "lucide-react";
 import UserAvatar from "@/app/components/ui/UserAvatar";
+import ProfileLink from "@/app/components/ui/ProfileLink";
+import { taskStatusSolidClass } from "@/lib/task-status";
 
 type TaskItem = {
   id: string | number;
@@ -40,90 +42,75 @@ export default function TaskTable({ tasks = defaultTasks }: TaskTableProps) {
     }
   };
 
-  const getStatusBadge = (status: string) => {
-    switch (status) {
-      case "Done":
-        return "bg-emerald-50 text-emerald-600";
-      case "In Progress":
-        return "bg-blue-50 text-blue-600";
-      case "To Do":
-        return "bg-slate-100 text-slate-600";
-      default:
-        return "bg-slate-100 text-slate-600";
-    }
-  };
-
   return (
     <div className="w-full overflow-x-auto rounded-3xl border border-slate-200/80 bg-white shadow-sm">
-      <table className="w-full text-left text-xs">
-        {/* Table Header */}
+      <table className="w-full text-left text-sm">
         <thead>
-          <tr className="border-b border-slate-100 text-[11px] font-bold text-slate-400">
-            <th className="px-6 py-4 font-bold">Task</th>
-            <th className="px-6 py-4 font-bold">Project</th>
-            <th className="px-6 py-4 font-bold">Assignee</th>
-            <th className="px-6 py-4 font-bold">Priority</th>
-            <th className="px-6 py-4 font-bold">Due</th>
-            <th className="px-6 py-4 font-bold">Status</th>
+          <tr className="border-b border-slate-100 text-sm font-semibold text-slate-500">
+            <th className="px-6 py-4 font-semibold">Task</th>
+            <th className="px-6 py-4 font-semibold">Project</th>
+            <th className="px-6 py-4 font-semibold">Assignee</th>
+            <th className="px-6 py-4 font-semibold">Priority</th>
+            <th className="px-6 py-4 font-semibold">Due</th>
+            <th className="px-6 py-4 font-semibold">Status</th>
           </tr>
         </thead>
 
-        {/* Table Body */}
         <tbody className="divide-y divide-slate-100">
           {tasks.map((task) => (
             <tr
               key={task.id}
-              className="group transition hover:bg-slate-50/80 cursor-pointer"
+              className="group cursor-pointer transition hover:bg-slate-50/80"
             >
-              {/* Task Title (Clickable) */}
-              <td className="px-6 py-4 font-medium text-slate-800">
+              <td className="px-6 py-4 text-base font-medium text-slate-600">
                 <Link
                   href={`/tasks/${task.id}`}
-                  className="hover:text-blue-600 transition"
+                  className="transition hover:text-blue-600"
                 >
                   {task.title}
                 </Link>
               </td>
 
-              {/* Project */}
-              <td className={`px-6 py-4 font-medium ${task.projectColor}`}>
+              <td className={`px-6 py-4 text-sm font-medium ${task.projectColor}`}>
                 {task.project}
               </td>
 
-              {/* Assignee Avatar */}
               <td className="px-6 py-4">
-                <UserAvatar
+                <ProfileLink
                   userId={task.assigneeUserId}
-                  src={task.assigneeProfileImage}
-                  name={task.assigneeName ?? task.assignee}
-                  email={task.assigneeName ?? task.assignee}
-                  initials={task.assigneeInitials}
-                  className="flex h-6 w-6 items-center justify-center overflow-hidden rounded-full text-[10px] font-bold text-white"
-                />
+                  className="flex min-w-0 items-center gap-2.5"
+                >
+                  <UserAvatar
+                    profileLink={false}
+                    userId={task.assigneeUserId}
+                    src={task.assigneeProfileImage}
+                    name={task.assigneeName ?? task.assignee}
+                    email={task.assigneeName ?? task.assignee}
+                    initials={task.assigneeInitials}
+                    className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full text-xs font-semibold text-white"
+                  />
+                  <span className="max-w-[180px] truncate text-sm font-medium text-slate-600 hover:underline">
+                    {task.assigneeName ?? task.assignee}
+                  </span>
+                </ProfileLink>
               </td>
 
-              {/* Priority Flag */}
               <td className="px-6 py-4">
-                <div className="flex items-center gap-1 font-medium">
-                  <Flag
-                    size={14}
-                    className={getFlagColor(task.priority)}
-                  />
+                <div className="flex items-center gap-1.5 text-sm font-medium">
+                  <Flag size={16} className={getFlagColor(task.priority)} />
                   <span className={getFlagColor(task.priority)}>
                     {task.priority}
                   </span>
                 </div>
               </td>
 
-              {/* Due Date */}
-              <td className="px-6 py-4 text-slate-400 font-medium">
+              <td className="px-6 py-4 text-sm font-medium text-slate-500">
                 {task.due}
               </td>
 
-              {/* Status Badge */}
               <td className="px-6 py-4">
                 <span
-                  className={`inline-block rounded-full px-3 py-1 text-[11px] font-medium ${getStatusBadge(
+                  className={`inline-block rounded-full px-3 py-1 text-sm font-medium ${taskStatusSolidClass(
                     task.status
                   )}`}
                 >

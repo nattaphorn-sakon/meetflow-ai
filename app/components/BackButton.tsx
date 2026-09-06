@@ -9,7 +9,11 @@ import {
   shouldShowBackButton,
 } from "@/app/lib/navigation-history";
 
-export default function BackButton() {
+type BackButtonProps = {
+  label?: string;
+};
+
+export default function BackButton({ label }: BackButtonProps) {
   const pathname = usePathname();
   const router = useRouter();
 
@@ -31,11 +35,20 @@ export default function BackButton() {
   return (
     <button
       type="button"
-      aria-label="Go back"
+      aria-label={label || "Go back"}
       onClick={handleBack}
-      className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[var(--mf-muted)] transition hover:bg-[var(--mf-subtle)] hover:text-[var(--mf-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B5BFF]"
+      className={
+        label
+          ? "inline-flex h-11 shrink-0 items-center gap-1 rounded-xl -ml-2 pl-0 pr-1 text-black transition hover:bg-[var(--mf-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B5BFF]"
+          : "inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[var(--mf-muted)] transition hover:bg-[var(--mf-subtle)] hover:text-[var(--mf-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B5BFF]"
+      }
     >
-      <ChevronLeft size={28} aria-hidden="true" />
+      <ChevronLeft size={28} aria-hidden="true" className="shrink-0" />
+      {label ? (
+        <span className="pr-1 text-xl font-semibold leading-none text-black">
+          {label}
+        </span>
+      ) : null}
     </button>
   );
 }

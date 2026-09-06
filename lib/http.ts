@@ -7,7 +7,8 @@ import type { NextResponse } from "next/server";
 export class HttpError extends Error {
   constructor(
     public status: number,
-    message: string
+    message: string,
+    public code?: string
   ) {
     super(message);
   }
@@ -96,7 +97,7 @@ export async function routeHandler(
     return await fn();
   } catch (error) {
     if (error instanceof HttpError) {
-      return jsonError(error.message, error.status);
+      return jsonError(error.message, error.status, error.code);
     }
     if (isDuplicateError(error)) {
       return jsonError("Duplicate record", 409);

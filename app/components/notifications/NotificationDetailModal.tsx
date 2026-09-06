@@ -1,6 +1,7 @@
 "use client";
 
 import UserAvatar from "@/app/components/ui/UserAvatar";
+import ProfileLink from "@/app/components/ui/ProfileLink";
 import Modal from "@/app/components/ui/Modal";
 import type { NotificationDetailDto } from "@/app/lib/api";
 import { formatNotificationStamp } from "@/app/lib/time";
@@ -8,6 +9,9 @@ import {
   isPendingWorkspaceInvitation,
   isWorkspaceInvitationNotification,
   workspaceInvitationStatus,
+  isPendingOwnershipTransfer,
+  isOwnershipTransferNotification,
+  ownershipTransferStatus,
 } from "@/app/lib/notification-actions";
 
 type BusyKind = "accept" | "decline" | null;
@@ -25,12 +29,20 @@ type NotificationDetailModalProps = {
 };
 
 function statusLabel(detail: NotificationDetailDto) {
-  const status = workspaceInvitationStatus(detail);
-  if (status === "accepted") return "Accepted";
-  if (status === "declined") return "Declined";
-  if (status === "cancelled") return "Cancelled";
-  if (status === "expired") return "Expired";
+  const workspaceStatus = workspaceInvitationStatus(detail);
+  if (workspaceStatus === "accepted") return "Accepted";
+  if (workspaceStatus === "declined") return "Declined";
+  if (workspaceStatus === "cancelled") return "Cancelled";
+  if (workspaceStatus === "expired") return "Expired";
   if (isPendingWorkspaceInvitation(detail)) return "Pending";
+
+  if (isOwnershipTransferNotification(detail)) {
+    const status = ownershipTransferStatus(detail);
+    if (status === "accepted") return "Accepted";
+    if (status === "declined") return "Declined";
+    if (status === "pending") return "Pending";
+  }
+
   return null;
 }
 
@@ -47,18 +59,37 @@ export default function NotificationDetailModal({
 }: NotificationDetailModalProps) {
   if (!detail) return null;
   const invite = isWorkspaceInvitationNotification(detail);
-  const pending = isPendingWorkspaceInvitation(detail) && Boolean(detail.invitation_id);
+  const ownership = isOwnershipTransferNotification(detail);
+  const pendingWorkspace =
+    isPendingWorkspaceInvitation(detail) && Boolean(detail.invitation_id);
+  const pendingOwnership =
+    isPendingOwnershipTransfer(detail) &&
+    Boolean(detail.ownership_transfer_id);
+  const pending = pendingWorkspace || pendingOwnership;
   const busy = Boolean(busyKind);
   const label = statusLabel(detail);
-  const invitedAt = detail.invitation?.created_at || detail.invitation_created_at || detail.created_at;
+  const invitedAt =
+    detail.invitation?.created_at ||
+    detail.invitation_created_at ||
+    detail.created_at;
   const respondedAt =
     detail.invitation?.responded_at || detail.invitation_responded_at;
+
+  const requestedAt =
+    detail.ownership_transfer?.created_at ||
+    detail.ownership_transfer_created_at ||
+    detail.created_at;
+  const respondedAtOwnership =
+    detail.ownership_transfer?.responded_at ||
+    detail.ownership_transfer_responded_at;
 
   return (
     <Modal
       isOpen={open}
       onClose={onClose}
-      title={invite ? "Workspace Invitation" : "Notification"}
+      title={
+        ownership ? "Ownership Transfer" : invite ? "Workspace Invitation" : "Notification"
+      }
       maxWidth="max-w-md"
       compact
       footer={
@@ -78,7 +109,11 @@ export default function NotificationDetailModal({
               onClick={onAccept}
               className="flex-1 rounded-full bg-[#3b52f6] py-2 text-sm font-semibold text-white disabled:opacity-60"
             >
-              {busyKind === "accept" ? "Accepting..." : "Accept Invitation"}
+              {busyKind === "accept"
+                ? "Accepting..."
+                : pendingOwnership
+                  ? "Accept"
+                  : "Accept Invitation"}
             </button>
           </div>
         ) : primaryLabel && onPrimary ? (
@@ -101,7 +136,12 @@ export default function NotificationDetailModal({
         />
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-gray-900">
-            {detail.actor?.full_name ?? detail.actor_name ?? "Someone"}
+            <ProfileLink
+              userId={detail.actor?.user_id ?? detail.actor_user_id}
+              className="hover:underline"
+            >
+              {detail.actor?.full_name ?? detail.actor_name ?? "Someone"}
+            </ProfileLink>
           </p>
           <p className="mt-1 text-sm text-gray-700">{detail.title}</p>
           {detail.description ? (
@@ -143,7 +183,7 @@ export default function NotificationDetailModal({
             </span>
           </p>
         ) : null}
-        {invite && label ? (
+        {(invite || ownership) && label ? (
           <p>
             Status: <span className="font-medium text-gray-900">{label}</span>
           </p>
@@ -151,8 +191,16 @@ export default function NotificationDetailModal({
         {invite && invitedAt ? (
           <p>Invited: {formatNotificationStamp(invitedAt, timezone)}</p>
         ) : null}
+        {ownership && requestedAt ? (
+          <p>Requested: {formatNotificationStamp(requestedAt, timezone)}</p>
+        ) : null}
         {invite && respondedAt ? (
           <p>Responded: {formatNotificationStamp(respondedAt, timezone)}</p>
+        ) : null}
+        {ownership && respondedAtOwnership ? (
+          <p>
+            Responded: {formatNotificationStamp(respondedAtOwnership, timezone)}
+          </p>
         ) : null}
       </div>
 

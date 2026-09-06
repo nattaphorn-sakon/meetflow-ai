@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -20,9 +21,13 @@ type MeetingRoomValue = {
   mediaError: string | null;
   elapsed: string;
   stream: MediaStream | null;
+  outgoingStream: MediaStream | null;
+  screenStream: MediaStream | null;
+  screenSharing: boolean;
   startLocalMedia: () => Promise<void>;
   toggleMic: () => Promise<void>;
   toggleCamera: () => Promise<void>;
+  toggleScreenShare: () => Promise<void>;
   stopAll: () => void;
 };
 
@@ -162,7 +167,44 @@ export function MeetingRoomProvider({ children }: { children: ReactNode }) {
   const [mediaError, setMediaError] = useState<string | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [stream, setStream] = useState<MediaStream | null>(null);
+  const [screenStream, setScreenStream] = useState<MediaStream | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const screenStreamRef = useRef<MediaStream | null>(null);
+
+  const stopScreenShare = useCallback(() => {
+    screenStreamRef.current?.getTracks().forEach((track) => track.stop());
+    screenStreamRef.current = null;
+    setScreenStream(null);
+  }, []);
+
+  const toggleScreenShare = useCallback(async () => {
+    if (screenStreamRef.current) {
+      stopScreenShare();
+      return;
+    }
+    if (!navigator.mediaDevices?.getDisplayMedia) return;
+    try {
+      const next = await navigator.mediaDevices.getDisplayMedia({
+        video: true,
+        audio: false,
+      });
+      const videoTrack = next.getVideoTracks()[0];
+      if (!videoTrack) return;
+      screenStreamRef.current = next;
+      setScreenStream(next);
+      videoTrack.onended = stopScreenShare;
+    } catch {
+      // The user cancelled the browser share dialog.
+    }
+  }, [stopScreenShare]);
+
+  const outgoingStream = useMemo(() => {
+    const tracks = [
+      ...(stream?.getAudioTracks() ?? []),
+      ...(screenStream?.getVideoTracks() ?? stream?.getVideoTracks() ?? []),
+    ];
+    return tracks.length > 0 ? new MediaStream(tracks) : null;
+  }, [screenStream, stream]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -171,6 +213,7 @@ export function MeetingRoomProvider({ children }: { children: ReactNode }) {
     return () => {
       window.clearInterval(timer);
       streamRef.current?.getTracks().forEach((track) => track.stop());
+      screenStreamRef.current?.getTracks().forEach((track) => track.stop());
     };
   }, []);
 
@@ -338,7 +381,8 @@ export function MeetingRoomProvider({ children }: { children: ReactNode }) {
     setMicOn(false);
     setCameraOn(false);
     setMediaStatus("idle");
-  }, []);
+    stopScreenShare();
+  }, [stopScreenShare]);
 
   return (
     <MeetingRoomContext.Provider
@@ -350,9 +394,13 @@ export function MeetingRoomProvider({ children }: { children: ReactNode }) {
         mediaError,
         elapsed: formatElapsed(elapsedSeconds),
         stream,
+        outgoingStream,
+        screenStream,
+        screenSharing: Boolean(screenStream),
         startLocalMedia,
         toggleMic,
         toggleCamera,
+        toggleScreenShare,
         stopAll,
       }}
     >

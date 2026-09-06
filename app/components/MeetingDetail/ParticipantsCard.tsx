@@ -1,5 +1,6 @@
 import type { Meeting } from "@/app/types";
 import UserAvatar from "@/app/components/ui/UserAvatar";
+import ProfileLink from "@/app/components/ui/ProfileLink";
 import { LivePersonLabel } from "@/app/components/ui/LivePersonLabel";
 
 type ParticipantsCardProps = {
@@ -25,7 +26,12 @@ export default function ParticipantsCard({
             className="flex items-center gap-4"
           >
 
+          <ProfileLink
+            userId={member.userId}
+            className="flex items-center gap-4"
+          >
             <UserAvatar
+              profileLink={false}
               src={member.profileImage}
               userId={member.userId}
               email={member.email}
@@ -35,7 +41,7 @@ export default function ParticipantsCard({
 
             <div>
 
-              <p className="font-medium">
+              <p className="font-medium hover:underline">
                 <LivePersonLabel userId={member.userId} name={member.name ?? member.initials} email={member.email} />
               </p>
 
@@ -44,6 +50,7 @@ export default function ParticipantsCard({
               </p>
 
             </div>
+          </ProfileLink>
 
           </div>
 

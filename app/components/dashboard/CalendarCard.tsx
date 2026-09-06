@@ -3,18 +3,27 @@
 import Link from "next/link";
 import { useClockTime } from "@/app/hooks/useClockTime";
 import type { DashboardDto } from "@/app/lib/api";
+import { todayKeyInTimeZone } from "@/app/lib/time";
 
 type CalendarCardProps = {
   todayMeetings: DashboardDto["todayMeetings"];
+  meetingDays?: Set<number>;
+  timeZone?: string;
 };
 
-export default function CalendarCard({ todayMeetings }: CalendarCardProps) {
+export default function CalendarCard({
+  todayMeetings,
+  meetingDays = new Set(),
+  timeZone = "Asia/Bangkok",
+}: CalendarCardProps) {
   const formatTime = useClockTime();
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = now.getMonth();
-  const today = now.getDate();
-  const monthLabel = now.toLocaleString("en-US", { month: "long", year: "numeric" });
+  const todayKey = todayKeyInTimeZone(timeZone);
+  const [year, monthNumber, today] = todayKey.split("-").map(Number);
+  const month = monthNumber - 1;
+  const monthLabel = new Date(year, month, 1).toLocaleString("en-US", {
+    month: "long",
+    year: "numeric",
+  });
   const firstWeekday = new Date(year, month, 1).getDay();
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const cells = [
@@ -39,7 +48,9 @@ export default function CalendarCard({ todayMeetings }: CalendarCardProps) {
               className={`mx-auto flex h-8 w-8 items-center justify-center rounded-full text-sm ${
                 day === today
                   ? "bg-[#3B5BFF] font-semibold text-white"
-                  : "text-gray-700 hover:bg-gray-100"
+                  : meetingDays.has(day)
+                    ? "bg-[#EEF4FF] font-semibold text-[#3B5BFF] hover:bg-[#DCE8FF]"
+                    : "text-gray-700 hover:bg-gray-100"
               }`}
             >
               {day}

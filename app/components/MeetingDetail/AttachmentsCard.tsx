@@ -1,8 +1,43 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { Paperclip, FileText } from "lucide-react";
+import type { Meeting } from "@/app/types";
+import { api, type AttachmentDto } from "@/app/lib/api";
 
-export default function AttachmentsCard() {
+type AttachmentsCardProps = {
+  meeting: Meeting;
+};
+
+function formatFileSize(bytes: number | null) {
+  if (bytes == null) return "";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.ceil(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+export default function AttachmentsCard({ meeting }: AttachmentsCardProps) {
+  const [attachments, setAttachments] = useState<AttachmentDto[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void api.attachments("meeting", meeting.id).then((result) => {
+      if (cancelled) return;
+      if (result.ok && result.data) {
+        setAttachments(result.data);
+        setError(null);
+      } else {
+        setError(result.message || "Unable to load attachments.");
+      }
+      setLoading(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [meeting.id]);
+
   return (
     <div className="rounded-3xl border border-gray-200 bg-white p-6">
 
@@ -12,8 +47,18 @@ export default function AttachmentsCard() {
       </h2>
 
       <div className="space-y-4">
-
-        <div className="flex items-center justify-between rounded-2xl border border-gray-200 p-4">
+        {loading ? (
+          <p className="text-sm text-gray-500">Loading attachments...</p>
+        ) : error ? (
+          <p className="text-sm text-red-600">{error}</p>
+        ) : attachments.length === 0 ? (
+          <p className="text-sm text-gray-500">No attachments.</p>
+        ) : (
+          attachments.map((attachment) => (
+            <div
+              key={attachment.attachment_id}
+              className="flex items-center justify-between rounded-2xl border border-gray-200 p-4"
+            >
 
           <div className="flex items-center gap-4">
 
@@ -24,37 +69,32 @@ export default function AttachmentsCard() {
             <div>
 
               <p className="font-medium">
-                agenda.pdf
+                {attachment.file_name}
               </p>
 
-              <p className="text-sm text-gray-500">
-                2.4 MB
-              </p>
+              {attachment.file_size != null ? (
+                <p className="text-sm text-gray-500">
+                  {formatFileSize(attachment.file_size)}
+                </p>
+              ) : null}
 
             </div>
 
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              const blob = new Blob(["MeetFlow attachment: agenda.pdf"], {
-                type: "text/plain",
-              });
-              const url = URL.createObjectURL(blob);
-              const link = document.createElement("a");
-              link.href = url;
-              link.download = "agenda.pdf";
-              link.click();
-              URL.revokeObjectURL(url);
-            }}
-            className="rounded-xl border border-gray-200 px-4 py-2 text-sm hover:bg-gray-50"
-          >
-            Download
-          </button>
+              {attachment.file_url ? (
+                <a
+                  href={attachment.file_url}
+                  download={attachment.file_name}
+                  className="rounded-xl border border-gray-200 px-4 py-2 text-sm hover:bg-gray-50"
+                >
+                  Download
+                </a>
+              ) : null}
 
-        </div>
-
+            </div>
+          ))
+        )}
       </div>
 
     </div>

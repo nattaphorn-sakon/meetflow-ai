@@ -21,6 +21,9 @@ const ALLOWED_EVENTS = new Set([
   "meeting:participants-updated",
   "participant_joined",
   "participant_left",
+  "direct-message",
+  "direct-message-read",
+  "direct-message-typing",
 ]);
 
 function loadEnvLocal() {
@@ -112,6 +115,7 @@ function publicPeer(socket) {
     profileImage: socket.data.profileImage,
     cameraOn: socket.data.cameraOn === true,
     micOn: socket.data.micOn === true,
+    screenSharing: socket.data.screenSharing === true,
   };
 }
 
@@ -145,6 +149,7 @@ function broadcastParticipantRoster(meetingId, exceptSocketId) {
       socketId: item.socketId,
       cameraOn: item.cameraOn,
       micOn: item.micOn,
+      screenSharing: item.screenSharing,
     })),
   });
   io.to(room).emit("participants-updated", members);
@@ -235,6 +240,39 @@ function readJsonBody(req) {
     });
     req.on("error", reject);
   });
+}
+
+function appUrl() {
+  return (process.env.NEXT_PUBLIC_APP_URL || "http://127.0.0.1:3000").replace(/\/$/, "");
+}
+
+async function persistMeetingChat(meetingId, userId, message) {
+  const token = jwt.sign(
+    {
+      purpose: INTERNAL_EMIT_PURPOSE,
+      meeting_id: Number(meetingId),
+      user_id: Number(userId),
+    },
+    jwtSecret(),
+    {
+      expiresIn: "30s",
+    }
+  );
+  const response = await fetch(`${appUrl()}/api/internal/meeting-messages`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ message }),
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || !payload?.success || !payload.data) {
+    const error = new Error(payload?.message || "Unable to save chat message.");
+    error.status = response.status;
+    throw error;
+  }
+  return payload.data;
 }
 
 loadEnvLocal();
@@ -559,14 +597,16 @@ io.on("connection", (socket) => {
     target.emit("answer", { from: socket.id, sdp });
   });
 
-  socket.on("media-state", ({ cameraOn, micOn }) => {
+  socket.on("media-state", ({ cameraOn, micOn, screenSharing }) => {
     socket.data.cameraOn = cameraOn === true;
     socket.data.micOn = micOn === true;
+    socket.data.screenSharing = screenSharing === true;
     const payload = {
       socketId: socket.id,
       userId: socket.data.userId,
       cameraOn: socket.data.cameraOn,
       micOn: socket.data.micOn,
+      screenSharing: socket.data.screenSharing,
     };
     socket.to(room).emit("peer-media-state", payload);
     broadcastParticipantRoster(meetingId);
@@ -590,6 +630,75 @@ io.on("connection", (socket) => {
       return;
     }
     target.emit("ice-candidate", { from: socket.id, candidate });
+  });
+
+  const transcriptPayload = (event, payload = {}) => {
+    const text = String(payload?.text || "").trim();
+    return {
+      id: payload?.id ?? null,
+      meetingId: String(meetingId),
+      userId: String(socket.data.userId),
+      userName: socket.data.fullName,
+      profileImage: socket.data.profileImage,
+      text,
+      isFinal: event === "transcript:final",
+      timestamp: payload?.timestamp || new Date().toISOString(),
+    };
+  };
+
+  socket.on("transcript:start", (payload = {}) => {
+    console.log("[STT] broadcast transcript", { event: "start", userId: socket.data.userId });
+    socket.to(room).emit("transcript:start", transcriptPayload("transcript:start", payload));
+  });
+  socket.on("transcript:partial", (payload = {}) => {
+    const next = transcriptPayload("transcript:partial", payload);
+    if (!next.text) return;
+    socket.to(room).emit("transcript:partial", next);
+  });
+  socket.on("transcript:final", (payload = {}) => {
+    const next = transcriptPayload("transcript:final", payload);
+    if (!next.text) return;
+    console.log("[STT] broadcast transcript", {
+      userId: socket.data.userId,
+      text: next.text,
+    });
+    socket.to(room).emit("transcript:final", next);
+  });
+  socket.on("transcript:stop", (payload = {}) => {
+    socket.to(room).emit("transcript:stop", transcriptPayload("transcript:stop", payload));
+  });
+
+  socket.on("meeting:chat:send", async (payload = {}, ack) => {
+    const reply = (data) => {
+      if (typeof ack === "function") ack(data);
+    };
+    const message = String(payload?.message || "").trim();
+    if (!message) {
+      reply({ ok: false, error: "Message is required." });
+      return;
+    }
+    if (message.length > 2000) {
+      reply({ ok: false, error: "Message is too long." });
+      return;
+    }
+    try {
+      const saved = await persistMeetingChat(meetingId, socket.data.userId, message);
+      const members = await io.in(room).fetchSockets();
+      for (const member of members) {
+        if (member.data?.kind === "meeting") {
+          member.emit("meeting:chat:message", saved);
+        }
+      }
+      reply({ ok: true, message: saved });
+    } catch (error) {
+      console.error("[meeting-chat] persist failed", error?.message || error);
+      const status = Number(error?.status) || 0;
+      const text =
+        status === 403
+          ? "You are not a participant of this meeting."
+          : "Unable to send message.";
+      reply({ ok: false, error: text });
+    }
   });
 
   socket.on("disconnect", () => {

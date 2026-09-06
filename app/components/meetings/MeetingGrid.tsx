@@ -2,7 +2,10 @@
 
 import { useApp } from "@/app/context/AppContext";
 import { useRealtime } from "@/app/context/RealtimeContext";
-import { meetingScheduleTab, type MeetingListTab } from "@/app/lib/meeting-status";
+import {
+  meetingListTabWithPresence,
+  type MeetingListTab,
+} from "@/app/lib/meeting-status";
 import MeetingCard from "./MeetingCard";
 
 type MeetingGridProps = {
@@ -12,10 +15,12 @@ type MeetingGridProps = {
 
 export default function MeetingGrid({ filter, query = "" }: MeetingGridProps) {
   const { meetings, workspaceDataLoading } = useApp();
-  const { presenceByMeetingId } = useRealtime();
-  console.log("[MEETINGS PAGE]", { presenceByMeetingId });
+  const { activeParticipantCount } = useRealtime();
   const filteredMeetings = meetings.filter((meeting) => {
-    const tab = meetingScheduleTab(meeting);
+    const tab = meetingListTabWithPresence(
+      meeting,
+      activeParticipantCount(meeting.id)
+    );
     const statusMatch = filter === "All" || tab === filter;
     const queryMatch = `${meeting.title} ${meeting.project}`
       .toLowerCase()
@@ -48,11 +53,14 @@ export default function MeetingGrid({ filter, query = "" }: MeetingGridProps) {
           title={meeting.title}
           date={meeting.date}
           time={meeting.time}
+          endTime={meeting.endTime}
           duration={meeting.duration}
           people={meeting.people}
           project={meeting.project}
           ai={meeting.ai}
           status={meeting.status}
+          liveStartedAt={meeting.liveStartedAt}
+          liveEndedAt={meeting.liveEndedAt}
           members={meeting.members}
         />
       ))}

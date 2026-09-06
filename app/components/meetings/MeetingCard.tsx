@@ -1,12 +1,16 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRealtime } from "@/app/context/RealtimeContext";
-import { useApp } from "@/app/context/AppContext";
 import { useClockTime } from "@/app/hooks/useClockTime";
 import UserAvatar from "@/app/components/ui/UserAvatar";
-import { formatMeetingDate } from "@/app/lib/time";
+import {
+  formatLiveElapsedTime,
+  formatMeetingDate,
+  formatMeetingEndedTime,
+} from "@/app/lib/time";
 import { meetingLifecycle } from "@/app/lib/meeting-status";
 import MeetingLifecycleBadge from "./MeetingLifecycleBadge";
 import {
@@ -23,11 +27,14 @@ type MeetingCardProps = {
   title: string;
   date: string;
   time: string;
+  endTime?: string;
   duration: string;
   people: number;
   project: string;
   ai: boolean;
   status: string;
+  liveStartedAt?: string | null;
+  liveEndedAt?: string | null;
   members: {
     initials: string;
     color: string;
@@ -49,24 +56,33 @@ export default function MeetingCard({
   ai,
   members,
   status,
+  liveStartedAt,
+  liveEndedAt,
 }: MeetingCardProps) {
   const router = useRouter();
-  const { updateMeeting } = useApp();
   const formatTime = useClockTime();
   const { presenceByMeetingId } = useRealtime();
   const lookupKey = String(Number(id));
   const liveCount = presenceByMeetingId[lookupKey] ?? 0;
   const life = meetingLifecycle(status);
-  const isLive = life === "IN_PROGRESS";
-  const isEnded = life === "ENDED";
-  const actionLabel = isEnded ? "Resume Meeting" : "Join";
-  console.log("[OP CARD]", {
-    meetingDatabaseId: id,
-    meetingTitle: title,
-    lookupKey,
-    liveCount,
-    isLive,
-  });
+  const isLive = liveCount > 0;
+  const isEnded = !isLive && life === "ENDED";
+  const [relativeTimeNow, setRelativeTimeNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!(isLive && liveStartedAt) && !(isEnded && liveEndedAt)) return;
+    const timer = window.setInterval(() => setRelativeTimeNow(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, [isLive, isEnded, liveStartedAt, liveEndedAt]);
+  const actionLabel = "Join";
+  const liveElapsed = liveStartedAt
+    ? formatLiveElapsedTime(liveStartedAt, relativeTimeNow)
+    : "";
+  const liveTimeLabel =
+    liveElapsed === "now"
+      ? "Live started now"
+      : liveElapsed
+        ? `Live for ${liveElapsed}`
+        : "Live now";
 
  return (
   <Link href={`/meetings/${id}`} className="block">
@@ -88,7 +104,7 @@ export default function MeetingCard({
                 {title}
               </h3>
 
-              {isLive ? <MeetingLifecycleBadge status={status} /> : null}
+              {isLive ? <MeetingLifecycleBadge status="In Progress" /> : null}
 
               {ai && (
                 <span className="flex items-center gap-1 rounded-full bg-blue-100 px-3 py-1 text-xs font-medium text-blue-600">
@@ -111,7 +127,13 @@ export default function MeetingCard({
 
               <div className="flex items-center gap-2">
                 <Clock3 size={15} />
-                <span>{duration}</span>
+                <span>
+                  {isLive
+                    ? liveTimeLabel
+                    : isEnded && liveEndedAt
+                      ? `Ended ${formatMeetingEndedTime(liveEndedAt, relativeTimeNow)}`
+                      : duration}
+                </span>
               </div>
 
               <div className="flex items-center gap-2">
@@ -152,12 +174,7 @@ export default function MeetingCard({
               onClick={(event) => {
                 event.preventDefault();
                 event.stopPropagation();
-                void (async () => {
-                  if (life !== "IN_PROGRESS") {
-                    await updateMeeting(id, { status: "In Progress" });
-                  }
-                  router.push(`/meetings/${id}/room`);
-                })();
+                router.push(`/meetings/${id}/room`);
               }}
               className={
                 isLive

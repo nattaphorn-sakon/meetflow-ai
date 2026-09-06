@@ -81,6 +81,19 @@ export function meetingListTab(
   return "Upcoming";
 }
 
+export function meetingListTabWithPresence(
+  meeting: MeetingScheduleInput,
+  activeParticipantCount: number,
+  now = new Date()
+): Exclude<MeetingListTab, "All"> | null {
+  if (activeParticipantCount > 0) return "Live";
+  const life = meetingLifecycle(meeting.status);
+  if (life === "CANCELLED") return null;
+  if (life === "ENDED") return "Past";
+  const scheduleTab = meetingScheduleTab(meeting, now);
+  return scheduleTab === "Past" ? "Past" : "Upcoming";
+}
+
 function parseClock(value: string): { hours: number; minutes: number } | null {
   const match = value.trim().match(/^(\d{1,2}):(\d{2})/);
   if (!match) return null;

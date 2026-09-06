@@ -17,7 +17,7 @@ import {
   usePersistedWorkspaceSelection,
 } from "@/app/context/ActiveWorkspaceContext";
 import { api, type NotificationDto, type ProjectDto, type TaskDto, type WorkspaceDto } from "@/app/lib/api";
-import { colorFromName, createId, initialsFromName } from "@/app/lib/ids";
+import { colorFromName, createId, formatDueLabel, initialsFromName, isoDateOnly } from "@/app/lib/ids";
 import { getAvatarColor } from "@/app/lib/avatar";
 import { mapMeeting } from "@/app/lib/map-meeting";
 import { meetingUiStatusFromRaw, preferMeetingStatus } from "@/app/lib/meeting-status";
@@ -25,6 +25,8 @@ import { meetingIdFromNotification } from "@/app/lib/notification-actions";
 import { parsePositiveId, workspaceMemberToDirectory, workspaceNumericId } from "@/app/lib/workspace";
 import { formatMeetingDate } from "@/app/lib/time";
 import { sameUserId, toUserId, uniqueUserIds } from "@/lib/user-id";
+import { mapProjectStatusToUi } from "@/lib/project-status";
+import { mapTaskPriorityToUi, mapTaskStatusToUi } from "@/lib/task-status";
 import type {
   DirectoryMember,
   Meeting,
@@ -119,11 +121,14 @@ type AppContextValue = {
   addMeeting: (meeting: Meeting) => void;
   markNotificationRead: (id: string) => Promise<void>;
   markAllNotificationsRead: () => Promise<void>;
+  deleteNotification: (id: string) => Promise<string | null>;
   clearNotifications: () => Promise<void>;
   ingestNotification: (row: NotificationDto) => void;
   refreshNotifications: () => Promise<void>;
   acceptWorkspaceInvitation: (invitationId: number) => Promise<string | null>;
   declineWorkspaceInvitation: (invitationId: number) => Promise<string | null>;
+  acceptOwnershipTransfer: (transferId: number) => Promise<string | null>;
+  declineOwnershipTransfer: (transferId: number) => Promise<string | null>;
   addNotification: (item: Omit<NotificationItem, "id">) => void;
   updateProfile: (patch: Partial<UserProfile>) => void;
 };
@@ -190,11 +195,7 @@ function mapWorkspace(row: WorkspaceDto): Workspace {
 }
 
 function mapProject(row: ProjectDto, workspaceName: string): Project {
-  const status = (["Planning", "In Progress", "At Risk", "Completed"].includes(
-    row.status
-  )
-    ? row.status
-    : "Planning") as ProjectStatus;
+  const status = mapProjectStatusToUi(row.status);
   return {
     id: row.project_id,
     dbId: row.project_id,
@@ -203,8 +204,8 @@ function mapProject(row: ProjectDto, workspaceName: string): Project {
     status,
     progress: row.progress ?? 0,
     tasks: 0,
-    dueDate: row.due_date ?? "TBD",
-    startDate: row.start_date ?? "TBD",
+    dueDate: isoDateOnly(row.due_date) || "TBD",
+    startDate: isoDateOnly(row.start_date) || "TBD",
     workspaceId: String(row.workspace_id),
     workspaceName,
     members: (row.members ?? []).map((member) => ({
@@ -223,14 +224,8 @@ function mapProject(row: ProjectDto, workspaceName: string): Project {
 }
 
 function mapTask(row: TaskDto, projectTitle: string): Task {
-  const status = (["To Do", "In Progress", "Done"].includes(row.status)
-    ? row.status
-    : "To Do") as TaskStatus;
-  const source = row.priority || "medium";
-  const priorityRaw = source[0]?.toUpperCase() + source.slice(1);
-  const priority = (["High", "Medium", "Low"].includes(priorityRaw)
-    ? priorityRaw
-    : "Medium") as TaskPriority;
+  const status = mapTaskStatusToUi(row.status);
+  const priority = mapTaskPriorityToUi(row.priority);
   const assignee = row.assignee_name ?? "Unassigned";
   return {
     id: row.task_id,
@@ -245,7 +240,8 @@ function mapTask(row: TaskDto, projectTitle: string): Task {
     assigneeColor: getAvatarColor(row.assigned_to, assignee),
     assigneeProfileImage: row.assignee_image ?? null,
     priority,
-    due: row.due_date ?? "TBD",
+    due: formatDueLabel(row.due_date ?? ""),
+    dueDate: isoDateOnly(row.due_date),
     status,
     tag: projectTitle,
     tagColor: "bg-blue-50 text-blue-600",
@@ -289,6 +285,15 @@ function mapNotification(row: NotificationDto): NotificationItem {
     invitationRespondedAt:
       row.invitation?.responded_at ?? row.invitation_responded_at,
     invitation: row.invitation ?? null,
+    ownershipTransferId: row.ownership_transfer_id,
+    ownershipTransferStatus:
+      row.ownership_transfer?.status ?? row.ownership_transfer_status,
+    ownershipTransferCreatedAt:
+      row.ownership_transfer?.created_at ?? row.ownership_transfer_created_at,
+    ownershipTransferRespondedAt:
+      row.ownership_transfer?.responded_at ??
+      row.ownership_transfer_responded_at,
+    ownership_transfer: row.ownership_transfer ?? null,
     projectName: row.project_name,
     meetingTitle: row.meeting_title,
     taskTitle: row.task_title,
@@ -788,11 +793,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const updateProject = useCallback(
     async (id: number, patch: Partial<Project>) => {
-      await api.patchProject(id, {
+      const result = await api.patchProject(id, {
         title: patch.title,
         description: patch.description,
         status: patch.status,
+        due_date: Object.prototype.hasOwnProperty.call(patch, "dueDate")
+          ? isoDateOnly(patch.dueDate) || null
+          : undefined,
       });
+      if (!result.ok) {
+        throw new Error(result.message || "Unable to update project.");
+      }
       await refresh();
     },
     [refresh]
@@ -837,7 +848,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         status: input.status,
         priority: input.priority,
         assigned_to: input.assignee.userId,
-        due_date: input.due,
+        due_date:
+          input.due?.trim() && input.due !== "TBD" ? input.due.trim() : null,
       });
       if (!result.ok || !result.data) {
         throw new Error(result.message || "Unable to create task.");
@@ -851,13 +863,42 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const updateTask = useCallback(
     async (id: number, patch: Partial<Task>) => {
-      await api.patchTask(id, {
-        title: patch.title,
-        status: patch.status,
-        priority: patch.priority,
-        description: patch.description,
-      });
-      await refresh();
+      if (patch.status || patch.dueDate !== undefined || patch.priority) {
+        setTasks((prev) =>
+          prev.map((task) => {
+            if (task.id !== id) return task;
+            const next = { ...task, ...patch };
+            if (patch.status) next.status = mapTaskStatusToUi(patch.status);
+            if (patch.priority) next.priority = mapTaskPriorityToUi(patch.priority);
+            if (patch.dueDate !== undefined) {
+              next.dueDate = patch.dueDate ?? "";
+              next.due = formatDueLabel(patch.dueDate ?? "");
+            }
+            return next;
+          })
+        );
+      }
+      try {
+        const result = await api.patchTask(id, {
+          title: patch.title,
+          status: patch.status,
+          priority: patch.priority,
+          description: patch.description,
+          assigned_to: Object.prototype.hasOwnProperty.call(patch, "assigneeUserId")
+            ? patch.assigneeUserId
+            : undefined,
+          due_date: Object.prototype.hasOwnProperty.call(patch, "dueDate")
+            ? patch.dueDate && patch.dueDate !== "TBD"
+              ? patch.dueDate
+              : null
+            : undefined,
+        });
+        if (!result.ok) {
+          throw new Error(result.message || "Unable to update task.");
+        }
+      } finally {
+        await refresh();
+      }
     },
     [refresh]
   );
@@ -946,12 +987,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
           item.id === id ? { ...item, ...patch } : item
         )
       );
-      await api.patchMeeting(id, {
+      const result = await api.patchMeeting(id, {
         title: patch.title,
         description: patch.description,
+        notes: patch.notes,
         status: patch.status,
         ai_enabled: patch.ai,
       });
+      if (!result.ok || !result.data) {
+        await refresh();
+        throw new Error(result.message || "Unable to update meeting.");
+      }
       await refresh();
     },
     [refresh]
@@ -997,6 +1043,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const markAllNotificationsRead = useCallback(async () => {
     await api.readAllNotifications();
     setNotifications((prev) => prev.map((item) => ({ ...item, isUnread: false })));
+  }, []);
+
+  const deleteNotification = useCallback(async (id: string) => {
+    const result = await api.deleteNotification(Number(id));
+    if (!result.ok) return result.message || "Could not delete notification.";
+    setNotifications((prev) => prev.filter((item) => item.id !== id));
+    return null;
   }, []);
 
   const clearNotifications = useCallback(async () => {
@@ -1072,6 +1125,54 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [patchInvitation, refreshNotifications]
   );
 
+  const patchOwnershipTransfer = useCallback(
+    (transferId: number, status: "accepted" | "declined") => {
+      const respondedAt = new Date().toISOString();
+      setNotifications((prev) =>
+        prev.map((item) =>
+          item.ownershipTransferId === transferId
+            ? {
+                ...item,
+                ownershipTransferStatus: status,
+                ownershipTransferRespondedAt: respondedAt,
+                ownership_transfer: item.ownershipTransferId
+                  ? {
+                      ownership_transfer_id: item.ownershipTransferId,
+                      status,
+                      responded_at: respondedAt,
+                      created_at: item.ownershipTransferCreatedAt ?? null,
+                    }
+                  : item.ownership_transfer,
+              }
+            : item
+        )
+      );
+    },
+    []
+  );
+
+  const acceptOwnershipTransfer = useCallback(
+    async (transferId: number) => {
+      const result = await api.acceptOwnershipTransfer(transferId);
+      if (!result.ok) return invitationError(result.message);
+      patchOwnershipTransfer(transferId, "accepted");
+      await refresh();
+      return null;
+    },
+    [patchOwnershipTransfer, refresh]
+  );
+
+  const declineOwnershipTransfer = useCallback(
+    async (transferId: number) => {
+      const result = await api.declineOwnershipTransfer(transferId);
+      if (!result.ok) return invitationError(result.message);
+      patchOwnershipTransfer(transferId, "declined");
+      await refreshNotifications();
+      return null;
+    },
+    [patchOwnershipTransfer, refreshNotifications]
+  );
+
   const addNotification = useCallback((item: Omit<NotificationItem, "id">) => {
     setNotifications((prev) => [{ ...item, id: createId("n") }, ...prev]);
   }, []);
@@ -1121,11 +1222,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     addMeeting,
     markNotificationRead,
     markAllNotificationsRead,
+    deleteNotification,
     clearNotifications,
     ingestNotification,
     refreshNotifications,
     acceptWorkspaceInvitation,
     declineWorkspaceInvitation,
+    acceptOwnershipTransfer,
+    declineOwnershipTransfer,
     addNotification,
     updateProfile,
   };

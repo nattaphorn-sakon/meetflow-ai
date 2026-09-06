@@ -21,8 +21,8 @@ export default function TaskColumn({
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <span className={`h-2.5 w-2.5 rounded-full ${dotColor}`} />
-          <h2 className="text-base font-semibold text-slate-700">{title}</h2>
-          <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-slate-100 px-1.5 text-xs font-semibold text-slate-600">
+          <h2 className="text-lg font-medium text-slate-600">{title}</h2>
+          <span className="flex h-7 min-w-7 items-center justify-center rounded-full bg-slate-100 px-2 text-sm font-medium text-slate-500">
             {count}
           </span>
         </div>

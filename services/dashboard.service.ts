@@ -376,14 +376,31 @@ export async function getDashboard(
   const dueCol = col(projectCols, "due_date", "deadline");
   const projectTitle = col(projectCols, "title", "project_name", "name") ?? "title";
   const progressCol = col(projectCols, "progress");
+  const taskProjectCol = col(taskCols, "project_id");
+  const doneTaskExpr = taskStatus
+    ? `LOWER(REPLACE(${qualify("t", taskStatus)}, ' ', '_')) IN ('done', 'completed')`
+    : "0";
+  const storedProgress = progressCol ? qualify("p", progressCol) : "0";
+  const progressSelect = taskProjectCol
+    ? `COALESCE(ts.task_progress, ${storedProgress}) AS progress`
+    : `${storedProgress} AS progress`;
+  const progressJoin = taskProjectCol
+    ? `LEFT JOIN (
+         SELECT ${qualify("t", taskProjectCol)} AS project_id,
+                ROUND(100 * SUM(CASE WHEN ${doneTaskExpr} THEN 1 ELSE 0 END) / COUNT(*)) AS task_progress
+         FROM tasks t
+         GROUP BY ${qualify("t", taskProjectCol)}
+       ) ts ON ts.project_id = p.project_id`
+    : "";
   if (dueCol) {
     upcomingDeadlines = await executeSafe<RowDataPacket[]>(
       `SELECT p.project_id,
               ${qualify("p", projectTitle)} AS title,
-              ${qualify("p", dueCol)} AS due_date
-              ${progressCol ? `, ${qualify("p", progressCol)} AS progress` : ", 0 AS progress"}
+              ${qualify("p", dueCol)} AS due_date,
+              ${progressSelect}
               ${statusCol ? `, ${qualify("p", statusCol)} AS status` : ", NULL AS status"}
        FROM projects p
+       ${progressJoin}
        WHERE ${projects.sql}${projectScope}
          AND ${qualify("p", dueCol)} IS NOT NULL
          AND DATE(${qualify("p", dueCol)}) >= CURDATE()

@@ -96,6 +96,7 @@ export default function WorkspaceMemberPicker({
               className="inline-flex items-center gap-2 rounded-full bg-blue-50 py-1 pl-1 pr-2 text-xs text-blue-700"
             >
               <UserAvatar
+                profileLink={false}
                 src={member.profileImage}
                 userId={member.userId}
                 email={member.email}
@@ -159,6 +160,7 @@ export default function WorkspaceMemberPicker({
                 {active && <Check size={12} className="text-white" />}
               </div>
               <UserAvatar
+                profileLink={false}
                 src={member.profileImage}
                 userId={member.userId}
                 email={member.email}

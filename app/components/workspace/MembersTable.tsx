@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Plus, MoreHorizontal } from "lucide-react";
+import { Plus, MoreHorizontal, Clock } from "lucide-react";
 
 import RoleBadge from "./RoleBadge";
 import StatusBadge from "./StatusBadge";
@@ -10,13 +10,14 @@ import Modal from "@/app/components/ui/Modal";
 import ConfirmDialog from "@/app/components/ui/ConfirmDialog";
 import MemberEmailSearch from "@/app/components/members/MemberEmailSearch";
 import UserAvatar from "@/app/components/ui/UserAvatar";
+import ProfileLink from "@/app/components/ui/ProfileLink";
 import { useLivePerson } from "@/app/hooks/useLivePerson";
 import { useApp } from "@/app/context/AppContext";
 import { useAuth } from "@/app/context/AuthContext";
 import { useToast } from "@/app/components/ui/Toast";
 import type { SearchUser } from "@/app/hooks/useMemberSearch";
 import type { WorkspaceMember } from "@/app/types";
-import { api, type PendingInvitationDto } from "@/app/lib/api";
+import { api, type PendingInvitationDto, type PendingOwnershipTransferDto } from "@/app/lib/api";
 
 function MemberIdentity({ member }: { member: WorkspaceMember }) {
   const live = useLivePerson({
@@ -26,8 +27,9 @@ function MemberIdentity({ member }: { member: WorkspaceMember }) {
     profileImage: member.profileImage,
   });
   return (
-    <div className="flex items-center gap-4">
+    <ProfileLink userId={member.userId ?? member.id} className="flex items-center gap-4">
       <UserAvatar
+        profileLink={false}
         userId={member.id}
         src={live.profileImage}
         email={live.email}
@@ -35,10 +37,10 @@ function MemberIdentity({ member }: { member: WorkspaceMember }) {
         className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full font-semibold text-white"
       />
       <div className="min-w-0">
-        <p className="truncate font-medium text-gray-900">{live.name}</p>
+        <p className="truncate font-medium text-gray-900 hover:underline">{live.name}</p>
         <p className="truncate text-sm text-gray-500">{live.email}</p>
       </div>
-    </div>
+    </ProfileLink>
   );
 }
 
@@ -51,6 +53,8 @@ export default function MembersTable() {
     inviteMember,
     removeMember,
     transferWorkspaceOwner,
+    acceptOwnershipTransfer,
+    declineOwnershipTransfer,
   } = useApp();
   const { user } = useAuth();
   const { showToast } = useToast();
@@ -63,6 +67,9 @@ export default function MembersTable() {
   const [addingId, setAddingId] = useState<number | null>(null);
   const [rows, setRows] = useState<WorkspaceMember[]>(workspaceMembers);
   const [pending, setPending] = useState<PendingInvitationDto[]>([]);
+  const [pendingTransfer, setPendingTransfer] =
+    useState<PendingOwnershipTransferDto | null>(null);
+  const [transferBusy, setTransferBusy] = useState<"accept" | "decline" | null>(null);
   const buttonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -93,6 +100,41 @@ export default function MembersTable() {
       cancelled = true;
     };
   }, [isOwner, activeWorkspaceId, workspaceMembers.length]);
+
+  const loadPendingTransfer = () => {
+    if (!activeWorkspaceId) {
+      setPendingTransfer(null);
+      return;
+    }
+    const workspaceId = Number(activeWorkspaceId);
+    if (!Number.isInteger(workspaceId) || workspaceId <= 0) {
+      setPendingTransfer(null);
+      return;
+    }
+    void api.pendingOwnershipTransfer(workspaceId).then((result) => {
+      setPendingTransfer(result.ok ? result.data ?? null : null);
+    });
+  };
+
+  useEffect(() => {
+    if (!activeWorkspaceId) {
+      setPendingTransfer(null);
+      return;
+    }
+    let cancelled = false;
+    const workspaceId = Number(activeWorkspaceId);
+    if (!Number.isInteger(workspaceId) || workspaceId <= 0) {
+      setPendingTransfer(null);
+      return;
+    }
+    void api.pendingOwnershipTransfer(workspaceId).then((result) => {
+      if (cancelled) return;
+      setPendingTransfer(result.ok ? result.data ?? null : null);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeWorkspaceId, workspaceMembers]);
 
   useLayoutEffect(() => {
     if (!menuId) return;
@@ -198,6 +240,56 @@ export default function MembersTable() {
         ) : null}
       </div>
 
+      {pendingTransfer ? (
+        <div className="mx-6 mt-6 flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3">
+          <Clock className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold text-amber-900">
+              Waiting for ownership transfer
+            </p>
+            <p className="mt-0.5 text-sm text-amber-800">
+              {Number(currentUserId) === pendingTransfer.to_user_id
+                ? "You have been asked to become the owner of this workspace."
+                : `Waiting for ${pendingTransfer.to_full_name} to accept. You remain the owner until they accept or decline.`}
+            </p>
+            {Number(currentUserId) === pendingTransfer.to_user_id && (
+              <div className="mt-3 flex gap-2">
+                <button
+                  type="button"
+                  disabled={transferBusy !== null}
+                  onClick={async () => {
+                    setTransferBusy("accept");
+                    const err = await acceptOwnershipTransfer(pendingTransfer.id);
+                    setTransferBusy(null);
+                    if (err) { showToast(err, "error"); return; }
+                    showToast("Ownership transferred successfully.");
+                    loadPendingTransfer();
+                  }}
+                  className="rounded-full bg-indigo-600 px-4 py-1.5 text-sm font-medium text-white transition hover:bg-indigo-700 disabled:opacity-50"
+                >
+                  {transferBusy === "accept" ? "Accepting..." : "Accept"}
+                </button>
+                <button
+                  type="button"
+                  disabled={transferBusy !== null}
+                  onClick={async () => {
+                    setTransferBusy("decline");
+                    const err = await declineOwnershipTransfer(pendingTransfer.id);
+                    setTransferBusy(null);
+                    if (err) { showToast(err, "error"); return; }
+                    showToast("Ownership transfer declined.");
+                    loadPendingTransfer();
+                  }}
+                  className="rounded-full border border-gray-300 bg-white px-4 py-1.5 text-sm font-medium text-gray-700 transition hover:bg-gray-50 disabled:opacity-50"
+                >
+                  {transferBusy === "decline" ? "Declining..." : "Decline"}
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      ) : null}
+
       <div className={`w-full min-w-0 overflow-visible ${membersLoading ? "opacity-60" : ""}`}>
         <table className="w-full table-fixed">
           <colgroup>
@@ -217,6 +309,9 @@ export default function MembersTable() {
           <tbody>
             {rows.map((member) => {
               const showMenuButton = isOwner;
+              const isPendingNewOwner =
+                pendingTransfer != null &&
+                Number(member.userId ?? member.id) === pendingTransfer.to_user_id;
               return (
                 <tr
                   key={member.id}
@@ -226,7 +321,14 @@ export default function MembersTable() {
                     <MemberIdentity member={member} />
                   </td>
                   <td className="px-6 py-5 text-left">
-                    <RoleBadge role={member.role} />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <RoleBadge role={member.role} />
+                      {isPendingNewOwner ? (
+                        <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-medium text-amber-700">
+                          Pending owner
+                        </span>
+                      ) : null}
+                    </div>
                   </td>
                   <td className="px-6 py-5 text-center">
                     <StatusBadge status="Active" />
@@ -270,6 +372,7 @@ export default function MembersTable() {
               >
                 <div className="flex min-w-0 items-center gap-3">
                   <UserAvatar
+                    profileLink={false}
                     userId={item.invited_user_id}
                     src={item.profile_image}
                     name={item.full_name}
@@ -321,7 +424,7 @@ export default function MembersTable() {
               className="fixed z-[100] w-44 rounded-xl border border-gray-200 bg-white p-1 shadow-lg"
               style={{ top: menuCoords.top, left: menuCoords.left }}
             >
-              {openMenu.role !== "Owner" ? (
+              {openMenu.role !== "Owner" && !pendingTransfer ? (
                 <button
                   type="button"
                   className="w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-gray-50"
@@ -332,6 +435,11 @@ export default function MembersTable() {
                 >
                   Make Owner
                 </button>
+              ) : null}
+              {openMenu.role !== "Owner" && pendingTransfer ? (
+                <p className="px-3 py-2 text-xs text-amber-700">
+                  Ownership transfer already pending.
+                </p>
               ) : null}
               {openMenu.id !== currentUserId && openMenu.role !== "Owner" ? (
                 <button
@@ -407,11 +515,13 @@ export default function MembersTable() {
             }
             setOwnerId(null);
             setMenuId(null);
-            showToast("Workspace owner updated");
+            loadPendingTransfer();
+            window.dispatchEvent(new Event("mf-ownership-transfer-pending"));
+            showToast("Ownership transfer request sent");
           });
         }}
         title="Transfer ownership?"
-        message={`Make ${selectedOwner?.name ?? "this member"} the owner of ${activeWorkspace?.name ?? "this workspace"}?\n\nThe current owner will become a member.`}
+        message={`Ask ${selectedOwner?.name ?? "this member"} to become the owner of ${activeWorkspace?.name ?? "this workspace"}?\n\nYou remain the owner until they accept.`}
       />
     </div>
   );

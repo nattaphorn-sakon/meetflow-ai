@@ -1,6 +1,6 @@
 import type { RowDataPacket } from "mysql2";
 
-import { getPool, withTransaction, type Queryable } from "@/lib/db";
+import { getPool, type Queryable } from "@/lib/db";
 import { HttpError } from "@/lib/http";
 import {
   asNumber,
@@ -13,6 +13,8 @@ import {
   pickCol,
   type SqlParams,
 } from "@/lib/schema";
+import { NOTIFICATION_TYPES } from "@/lib/notification-types";
+import { createNotification } from "@/services/notification.service";
 import { assertUserExists } from "@/services/user.service";
 
 export type WorkspaceRecord = {
@@ -412,10 +414,87 @@ export async function removeWorkspaceMember(
       "Transfer workspace ownership before removing the owner."
     );
   }
+  const workspace = await getWorkspaceById(workspaceId);
   await getPool().execute(
     `DELETE FROM workspace_members WHERE workspace_id = ? AND user_id = ?`,
     [workspaceId, memberUserId]
   );
+  await createNotification({
+    userId: memberUserId,
+    actorUserId: null,
+    type: NOTIFICATION_TYPES.workspaceMemberRemoved,
+    title: `You were removed from ${workspace.name}`,
+    message: "You no longer have access to this workspace.",
+    workspaceId,
+    link: "/workspace",
+  });
+}
+
+export async function resolveWorkspaceOwnerId(
+  workspaceId: number,
+  db: Queryable = getPool()
+): Promise<number> {
+  await ensureWorkspaceOwnerColumn();
+  const [wsRows] = await db.execute<RowDataPacket[]>(
+    `SELECT owner_id FROM workspaces WHERE workspace_id = ? LIMIT 1`,
+    [workspaceId]
+  );
+  const workspace = wsRows[0];
+  if (!workspace) {
+    throw new HttpError(404, "Workspace not found");
+  }
+  let ownerId = workspace.owner_id == null ? 0 : asNumber(workspace.owner_id);
+  if (!ownerId) {
+    const roleCol = await memberRoleColumn();
+    const [ownerRows] = await db.execute<RowDataPacket[]>(
+      `SELECT user_id FROM workspace_members
+       WHERE workspace_id = ? AND LOWER(\`${roleCol}\`) = 'owner'
+       LIMIT 1`,
+      [workspaceId]
+    );
+    ownerId = asNumber(ownerRows[0]?.user_id);
+  }
+  return ownerId;
+}
+
+export async function applyAcceptedOwnershipTransfer(
+  db: Queryable,
+  workspaceId: number,
+  expectedCurrentOwnerId: number,
+  newOwnerUserId: number
+): Promise<void> {
+  await ensureWorkspaceOwnerColumn();
+  const [wsRows] = await db.execute<RowDataPacket[]>(
+    `SELECT owner_id FROM workspaces WHERE workspace_id = ? LIMIT 1 FOR UPDATE`,
+    [workspaceId]
+  );
+  const workspace = wsRows[0];
+  if (!workspace) {
+    throw new HttpError(404, "Workspace not found");
+  }
+
+  const oldOwnerId = await resolveWorkspaceOwnerId(workspaceId, db);
+  if (!oldOwnerId || oldOwnerId !== expectedCurrentOwnerId) {
+    throw new HttpError(409, "Workspace owner has changed");
+  }
+  if (newOwnerUserId === oldOwnerId) {
+    throw new HttpError(400, "You are already the owner");
+  }
+
+  const [memberRows] = await db.execute<RowDataPacket[]>(
+    `SELECT user_id FROM workspace_members WHERE workspace_id = ? AND user_id = ? LIMIT 1`,
+    [workspaceId, newOwnerUserId]
+  );
+  if (!memberRows[0]) {
+    throw new HttpError(400, "New owner must be a workspace member");
+  }
+
+  await setWorkspaceMemberRole(db, workspaceId, newOwnerUserId, "owner");
+  await db.execute(`UPDATE workspaces SET owner_id = ? WHERE workspace_id = ?`, [
+    newOwnerUserId,
+    workspaceId,
+  ]);
+  await setWorkspaceMemberRole(db, workspaceId, oldOwnerId, "member");
 }
 
 export async function transferWorkspaceOwner(
@@ -423,62 +502,13 @@ export async function transferWorkspaceOwner(
   currentUserId: number,
   newOwnerUserId: number
 ): Promise<WorkspaceRecord> {
-  await ensureWorkspaceOwnerColumn();
-  await getWorkspaceById(workspaceId);
-  if (newOwnerUserId === currentUserId) {
-    throw new HttpError(400, "You are already the owner");
-  }
-
-  await withTransaction(async (conn) => {
-    const [wsRows] = await conn.execute<RowDataPacket[]>(
-      `SELECT owner_id FROM workspaces WHERE workspace_id = ? LIMIT 1 FOR UPDATE`,
-      [workspaceId]
-    );
-    const workspace = wsRows[0];
-    if (!workspace) {
-      throw new HttpError(404, "Workspace not found");
-    }
-
-    let oldOwnerId =
-      workspace.owner_id == null ? 0 : asNumber(workspace.owner_id);
-    if (!oldOwnerId) {
-      const roleCol = await memberRoleColumn();
-      const [ownerRows] = await conn.execute<RowDataPacket[]>(
-        `SELECT user_id FROM workspace_members
-         WHERE workspace_id = ? AND LOWER(\`${roleCol}\`) = 'owner'
-         LIMIT 1`,
-        [workspaceId]
-      );
-      oldOwnerId = asNumber(ownerRows[0]?.user_id);
-    }
-
-    if (!oldOwnerId || oldOwnerId !== currentUserId) {
-      throw new HttpError(403, "Only the current owner can transfer ownership");
-    }
-    if (newOwnerUserId === oldOwnerId) {
-      throw new HttpError(400, "You are already the owner");
-    }
-
-    const [memberRows] = await conn.execute<RowDataPacket[]>(
-      `SELECT user_id FROM workspace_members WHERE workspace_id = ? AND user_id = ? LIMIT 1`,
-      [workspaceId, newOwnerUserId]
-    );
-    if (!memberRows[0]) {
-      throw new HttpError(400, "New owner must be a workspace member");
-    }
-
-    await setWorkspaceMemberRole(conn, workspaceId, oldOwnerId, "member");
-    await setWorkspaceMemberRole(conn, workspaceId, newOwnerUserId, "owner");
-    await conn.execute(
-      `UPDATE workspaces SET owner_id = ? WHERE workspace_id = ?`,
-      [newOwnerUserId, workspaceId]
-    );
-  });
-
-  const list = await listWorkspacesForUser(currentUserId);
-  return (
-    list.find((item) => item.workspace_id === workspaceId) ??
-    (await getWorkspaceById(workspaceId))
+  const { requestWorkspaceOwnershipTransfer } = await import(
+    "@/services/workspace-ownership-transfer.service"
+  );
+  return requestWorkspaceOwnershipTransfer(
+    workspaceId,
+    currentUserId,
+    newOwnerUserId
   );
 }
 

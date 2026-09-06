@@ -178,6 +178,7 @@ export const createMeetingSchema = z.preprocess((raw) => {
 export const patchMeetingSchema = z.object({
   title: z.string().trim().min(1).optional(),
   description: z.string().optional(),
+  notes: z.string().max(100_000, "Meeting notes are too long.").optional(),
   meeting_date: z.string().optional(),
   start_time: z.string().optional(),
   end_time: z.string().optional(),
@@ -225,6 +226,10 @@ export const patchTaskSchema = z.object({
   due_date: z.string().optional().nullable(),
 });
 
+export const createTaskCommentSchema = z.object({
+  body: z.string().trim().min(1, "Comment is required.").max(4000),
+});
+
 export const profilePatchSchema = z.object({
   full_name: z.string().optional(),
   first_name: z.string().optional(),
@@ -247,11 +252,29 @@ export const actionItemSchema = z.object({
   text: z.string().trim().min(1, "Action item text is required."),
 });
 
+export const meetingChatMessageSchema = z.object({
+  message: z
+    .string()
+    .trim()
+    .min(1, "Message is required.")
+    .max(2000, "Message is too long."),
+});
+
+export const meetingTranscriptSchema = z.object({
+  text: z.string().trim().min(1, "Transcript text is required.").max(8000),
+  started_at: z.string().optional().nullable(),
+  ended_at: z.string().optional().nullable(),
+});
+
 export const convertActionItemSchema = z.object({
   project_id: z.number().int().positive().optional(),
   title: z.string().optional(),
   due_date: z.string().optional().nullable(),
   assigned_to: z.number().int().positive().optional().nullable(),
+});
+
+export const markActionItemConvertedSchema = z.object({
+  task_id: z.number().int().positive(),
 });
 
 export const attachmentSchema = z.object({

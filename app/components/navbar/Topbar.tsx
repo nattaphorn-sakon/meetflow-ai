@@ -10,6 +10,7 @@ import BackButton from "@/app/components/BackButton";
 import { useApp } from "@/app/context/AppContext";
 import { useAuth } from "@/app/context/AuthContext";
 import { getUserInitials } from "@/app/lib/avatar";
+import { shouldShowBackButton } from "@/app/lib/navigation-history";
 
 export default function Topbar() {
   const pathname = usePathname();
@@ -33,6 +34,7 @@ export default function Topbar() {
     if (pathname.startsWith("/reports")) return "Reports";
     if (pathname.startsWith("/search")) return "Search";
     if (pathname.startsWith("/notifications")) return "Notifications";
+    if (pathname.startsWith("/chat")) return "Chat";
     if (pathname.startsWith("/profile")) return "Profile";
     if (pathname.startsWith("/settings")) return "Settings";
     if (pathname.startsWith("/dashboard")) return "Dashboard";
@@ -42,10 +44,12 @@ export default function Topbar() {
   return (
     <header className="flex h-[72px] shrink-0 items-center justify-between gap-4 border-b border-[var(--mf-border)] bg-[var(--mf-card)] px-6">
       <div className="flex min-w-0 items-center gap-2">
-        <BackButton />
-        <h1 className="truncate text-xl font-semibold text-[var(--mf-text)]">
-          {getPageTitle()}
-        </h1>
+        <BackButton label="Back" />
+        {shouldShowBackButton(pathname) ? null : (
+          <h1 className="truncate text-xl font-semibold text-[var(--mf-text)]">
+            {getPageTitle()}
+          </h1>
+        )}
       </div>
 
       <div className="flex items-center gap-4">
@@ -94,6 +98,7 @@ export default function Topbar() {
 
         <Link href="/profile" className="block">
           <UserAvatar
+            profileLink={false}
             src={user?.profileImage}
             userId={user?.userId}
             email={user?.email}

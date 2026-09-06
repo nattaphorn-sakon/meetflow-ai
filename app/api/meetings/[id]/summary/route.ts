@@ -7,21 +7,21 @@ import {
   routeHandler,
 } from "@/lib/http";
 import { summarySchema } from "@/lib/validation";
-import {
-  getMeetingSummary,
-  upsertMeetingSummary,
-} from "@/services/meeting.service";
+import { getMeetingAiSummary } from "@/services/ai-summary.service";
+import { upsertMeetingSummary } from "@/services/meeting.service";
 
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
   return routeHandler(async () => {
     const user = await requireAuth();
+    const sessionDate = new URL(request.url).searchParams.get("date") ?? undefined;
     return jsonSuccess(
-      await getMeetingSummary(
+      await getMeetingAiSummary(
         parseIdParam((await context.params).id, "meeting id"),
-        user.user_id
+        user.user_id,
+        sessionDate
       )
     );
   });

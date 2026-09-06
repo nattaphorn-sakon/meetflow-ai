@@ -9,6 +9,7 @@ import {
   asSqlTime,
   asString,
   ensureNotificationEventColumns,
+  ensureMeetingNotesColumn,
   ensureMeetingStatusColumn,
   ensureMeetingParticipantPresenceColumns,
   getColumns,
@@ -55,12 +56,15 @@ export type MeetingRecord = {
   workspace_id: number;
   title: string;
   description: string;
+  notes: string;
   meeting_date: string | null;
   start_time: string | null;
   end_time: string | null;
   duration: string | null;
   ai_enabled: boolean;
   status: string;
+  live_started_at: string | null;
+  live_ended_at: string | null;
   created_by: number;
   creator: {
     user_id: number;
@@ -280,12 +284,17 @@ export async function mapMeeting(
     workspace_id: workspaceId,
     title: asString(row[titleCol] ?? row.title),
     description: asString(row.description),
+    notes: asString(row.notes),
     meeting_date: dateCol ? asSqlDate(row[dateCol]) : null,
     start_time: timeCol ? asSqlTime(row[timeCol]) : null,
     end_time: endCol ? asSqlTime(row[endCol]) : null,
     duration: row.duration ? asString(row.duration) : null,
     ai_enabled: aiCol ? Boolean(Number(row[aiCol])) : true,
     status: asString(row.status, "scheduled"),
+    live_started_at: row.live_started_at
+      ? asString(row.live_started_at)
+      : null,
+    live_ended_at: row.live_ended_at ? asString(row.live_ended_at) : null,
     created_by: createdBy,
     creator,
     participants: ordered,
@@ -297,6 +306,7 @@ export async function listMeetingsForUser(
   workspaceId?: number
 ): Promise<MeetingRecord[]> {
   await ensureMeetingStatusColumn();
+  await ensureMeetingNotesColumn();
   const createdCol = await creatorColumn();
   const visibility = await meetingVisibilitySql("m");
   const idCol = await meetingIdColumn();
@@ -335,6 +345,7 @@ export async function listMeetingsForUser(
 
 export async function getMeetingForUser(meetingId: number, userId: number) {
   await ensureMeetingStatusColumn();
+  await ensureMeetingNotesColumn();
   const row = await getMeetingRow(meetingId);
   if (await isMeetingParticipantOrOrganizer(meetingId, userId)) {
     return mapMeeting(row);
@@ -367,6 +378,7 @@ export async function createMeeting(
   }
 ): Promise<MeetingRecord> {
   await ensureMeetingStatusColumn();
+  await ensureMeetingNotesColumn();
   await ensureMeetingParticipantPresenceColumns();
   await assertProjectAccess(input.project_id, userId);
   const project = await getProjectRow(input.project_id);
@@ -508,7 +520,7 @@ export async function createMeeting(
           meetingId: id,
           workspaceId: workspaceId > 0 ? workspaceId : null,
           projectId: input.project_id,
-          title: `${firstName(actor.full_name)} invited you to ${input.title}`,
+          title: `${firstName(actor.full_name)} invited you to meeting ${input.title}`,
           message: `Join ${input.title} in ${workspaceName}.`,
           link: `/meetings/${id}`,
         },
@@ -554,14 +566,23 @@ export async function updateMeeting(
   userId: number,
   patch: Record<string, unknown>
 ) {
-  await assertMeetingAccess(meetingId, userId);
+  const changesSharedMeetingData = Object.keys(patch).some(
+    (key) => key !== "notes"
+  );
+  if (changesSharedMeetingData) {
+    await assertCanStartMeeting(meetingId, userId);
+  } else {
+    await assertMeetingAccess(meetingId, userId);
+  }
   await ensureMeetingStatusColumn();
+  await ensureMeetingNotesColumn();
   await ensureMeetingParticipantPresenceColumns();
   const sets: string[] = [];
   const params: SqlParams = [];
   const mapping: Record<string, string> = {
     title: "title",
     description: "description",
+    notes: "notes",
     meeting_date: "meeting_date",
     start_time: "start_time",
     end_time: "end_time",
@@ -604,6 +625,15 @@ export async function updateMeeting(
     typeof patch.status === "string" &&
     meetingLifecycle(String(patch.status)) === "ENDED"
   ) {
+    await getPool().execute(
+      `UPDATE meetings SET live_ended_at = CURRENT_TIMESTAMP WHERE meeting_id = ?`,
+      [meetingId]
+    );
+  }
+  if (
+    typeof patch.status === "string" &&
+    meetingLifecycle(String(patch.status)) === "ENDED"
+  ) {
     await clearActiveRoomPresence(meetingId);
     const meeting = await getMeetingForUser(meetingId, userId);
     await broadcastLiveMeetingState(meetingId, meeting.status, []);
@@ -613,7 +643,7 @@ export async function updateMeeting(
 }
 
 export async function deleteMeeting(meetingId: number, userId: number) {
-  await assertMeetingAccess(meetingId, userId);
+  await assertCanStartMeeting(meetingId, userId);
   await getPool().execute(`DELETE FROM meetings WHERE meeting_id = ?`, [
     meetingId,
   ]);
@@ -663,7 +693,7 @@ export async function addMeetingParticipant(
       meetingId,
       workspaceId: asNumber(project.workspace_id),
       projectId: meeting.project_id,
-      title: `${firstName(actor.full_name)} invited you to ${meeting.title}`,
+      title: `${firstName(actor.full_name)} invited you to meeting ${meeting.title}`,
       message: `Join ${meeting.title} in ${workspace.name}.`,
       link: `/meetings/${meetingId}`,
     });
@@ -770,7 +800,9 @@ async function listActiveUserIds(meetingId: number): Promise<number[]> {
   await ensureMeetingParticipantPresenceColumns();
   const [rows] = await getPool().execute<RowDataPacket[]>(
     `SELECT user_id FROM meeting_participants
-     WHERE meeting_id = ? AND is_active = 1`,
+     WHERE meeting_id = ?
+       AND is_active = 1
+       AND last_seen_at >= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 30 SECOND)`,
     [meetingId]
   );
   return uniqueUserIds(rows.map((row) => row.user_id));
@@ -817,7 +849,9 @@ async function setParticipantRoomActive(
   if (active) {
     const [updated] = await getPool().execute<ResultSetHeader>(
       `UPDATE meeting_participants
-       SET is_active = 1, joined_at = CURRENT_TIMESTAMP
+       SET is_active = 1,
+           joined_at = CURRENT_TIMESTAMP,
+           last_seen_at = CURRENT_TIMESTAMP
        WHERE meeting_id = ? AND user_id = ?`,
       [meetingId, userId]
     );
@@ -829,11 +863,14 @@ async function setParticipantRoomActive(
         attendance_status: "invited",
         is_active: 1,
         joined_at: new Date(),
+        last_seen_at: new Date(),
       });
     } catch {
       await getPool().execute(
         `UPDATE meeting_participants
-         SET is_active = 1, joined_at = CURRENT_TIMESTAMP
+         SET is_active = 1,
+             joined_at = CURRENT_TIMESTAMP,
+             last_seen_at = CURRENT_TIMESTAMP
          WHERE meeting_id = ? AND user_id = ?`,
         [meetingId, userId]
       );
@@ -841,7 +878,9 @@ async function setParticipantRoomActive(
     return;
   }
   await getPool().execute(
-    `UPDATE meeting_participants SET is_active = 0 WHERE meeting_id = ? AND user_id = ?`,
+    `UPDATE meeting_participants
+     SET is_active = 0, last_seen_at = NULL
+     WHERE meeting_id = ? AND user_id = ?`,
     [meetingId, userId]
   );
 }
@@ -849,7 +888,9 @@ async function setParticipantRoomActive(
 async function clearActiveRoomPresence(meetingId: number) {
   await ensureMeetingParticipantPresenceColumns();
   await getPool().execute(
-    `UPDATE meeting_participants SET is_active = 0 WHERE meeting_id = ?`,
+    `UPDATE meeting_participants
+     SET is_active = 0, last_seen_at = NULL
+     WHERE meeting_id = ?`,
     [meetingId]
   );
   await clearMeetingLivePresence(String(meetingId));
@@ -868,6 +909,7 @@ async function broadcastLiveMeetingState(
     status: life,
     participants: activeParticipants,
     activeParticipants,
+    activeParticipantCount: activeParticipants.length,
     userId: change?.userId,
   };
   await emitToMeetingRoom(meetingId, REALTIME_EVENTS.meetingStatusChanged, payload);
@@ -906,15 +948,47 @@ async function broadcastLiveMeetingState(
 
 export async function touchLiveRoomPresence(meetingId: number, userId: number) {
   await assertMeetingParticipantOrOrganizer(meetingId, userId);
+  await ensureMeetingStatusColumn();
   await ensureMeetingParticipantPresenceColumns();
-  const activeIds = await listActiveUserIds(meetingId);
-  if (!activeIds.includes(userId)) {
+  const [rows] = await getPool().execute<RowDataPacket[]>(
+    `SELECT user_id FROM meeting_participants
+     WHERE meeting_id = ? AND user_id = ? AND is_active = 1
+     LIMIT 1`,
+    [meetingId, userId]
+  );
+  if (!rows[0]) {
+    const activeIds = await listActiveUserIds(meetingId);
     const meetings = await snapshotLivePresence();
     return {
       meetingId: String(meetingId),
       activeCount: activeIds.length,
       meetings,
     };
+  }
+  await getPool().execute(
+    `UPDATE meeting_participants
+     SET last_seen_at = CURRENT_TIMESTAMP
+     WHERE meeting_id = ? AND user_id = ? AND is_active = 1`,
+    [meetingId, userId]
+  );
+  const meetingRow = await getMeetingRow(meetingId);
+  const life = meetingLifecycle(asString(meetingRow.status, "scheduled"));
+  if (life === "SCHEDULED" || life === "ENDED") {
+    const idCol = await meetingIdColumn();
+    await getPool().execute(
+      `UPDATE meetings
+       SET status = ?,
+           live_started_at = CURRENT_TIMESTAMP,
+           live_ended_at = NULL
+       WHERE \`${idCol}\` = ?`,
+      [MeetingDbStatus.IN_PROGRESS, meetingId]
+    );
+    const activeParticipants = await listActiveRoomParticipants(meetingId);
+    await broadcastLiveMeetingState(
+      meetingId,
+      MeetingDbStatus.IN_PROGRESS,
+      activeParticipants
+    );
   }
   return heartbeatLivePresence(String(meetingId), userId);
 }
@@ -924,15 +998,26 @@ export async function joinLiveMeetingRoom(meetingId: number, userId: number) {
   await ensureMeetingStatusColumn();
   await ensureMeetingParticipantPresenceColumns();
   const activeBefore = await listActiveUserIds(meetingId);
-  const alreadyActive = activeBefore.includes(userId);
+  let alreadyActive = activeBefore.includes(userId);
   const row = await getMeetingRow(meetingId);
   const life = meetingLifecycle(asString(row.status, "scheduled"));
+  if (life === "CANCELLED") {
+    throw new HttpError(409, "This meeting was cancelled.");
+  }
   const shouldStartLive =
-    (life === "SCHEDULED" && activeBefore.length === 0) || life === "ENDED";
+    life === "SCHEDULED" ||
+    life === "ENDED" ||
+    (life === "IN_PROGRESS" && activeBefore.length === 0);
   if (shouldStartLive) {
+    await clearActiveRoomPresence(meetingId);
+    alreadyActive = false;
     const idCol = await meetingIdColumn();
     await getPool().execute(
-      `UPDATE meetings SET status = ? WHERE \`${idCol}\` = ?`,
+      `UPDATE meetings
+       SET status = ?,
+           live_started_at = CURRENT_TIMESTAMP,
+           live_ended_at = NULL
+       WHERE \`${idCol}\` = ?`,
       [MeetingDbStatus.IN_PROGRESS, meetingId]
     );
   }
@@ -961,8 +1046,21 @@ export async function leaveLiveMeetingRoom(meetingId: number, userId: number) {
   await assertMeetingParticipantOrOrganizer(meetingId, userId);
   await setParticipantRoomActive(meetingId, userId, false);
   const presence = await leaveLivePresence(String(meetingId), userId);
-  const meeting = await getMeetingForUser(meetingId, userId);
   const activeParticipants = await listActiveRoomParticipants(meetingId);
+  let meeting = await getMeetingForUser(meetingId, userId);
+  if (
+    activeParticipants.length === 0 &&
+    meetingLifecycle(meeting.status) === "IN_PROGRESS"
+  ) {
+    const idCol = await meetingIdColumn();
+    await getPool().execute(
+      `UPDATE meetings
+       SET status = ?, live_ended_at = CURRENT_TIMESTAMP
+       WHERE \`${idCol}\` = ?`,
+      [MeetingDbStatus.ENDED, meetingId]
+    );
+    meeting = await getMeetingForUser(meetingId, userId);
+  }
   await broadcastLiveMeetingState(
     meetingId,
     meeting.status,

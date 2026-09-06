@@ -78,11 +78,55 @@ export function formatMeetingDate(value: string): string {
     ? new Date(`${iso[1]}-${iso[2]}-${iso[3]}T12:00:00`)
     : new Date(trimmed);
   if (Number.isNaN(date.getTime()) || date.getFullYear() < 2000) return "";
-  return date.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
+  return [
+    String(date.getDate()).padStart(2, "0"),
+    String(date.getMonth() + 1).padStart(2, "0"),
+    date.getFullYear(),
+  ].join("/");
+}
+
+const WEEK_DAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
+
+export function todayKeyInTimeZone(timeZone = "Asia/Bangkok"): string {
+  return dateKeyInTimeZone(new Date().toISOString(), timeZone);
+}
+
+export function weekDaysInTimeZone(timeZone = "Asia/Bangkok") {
+  const todayKey = todayKeyInTimeZone(timeZone);
+  const [year, month, day] = todayKey.split("-").map(Number);
+  const today = new Date(Date.UTC(year, month - 1, day, 12, 0, 0));
+  const jsDay = today.getUTCDay();
+  const mondayOffset = jsDay === 0 ? -6 : 1 - jsDay;
+  const monday = new Date(today);
+  monday.setUTCDate(today.getUTCDate() + mondayOffset);
+  return WEEK_DAY_LABELS.map((label, index) => {
+    const date = new Date(monday);
+    date.setUTCDate(monday.getUTCDate() + index);
+    return {
+      day: label,
+      date: date.toISOString().slice(0, 10),
+    };
   });
+}
+
+export function dateKeyInTimeZone(
+  value: string,
+  timeZone = "Asia/Bangkok"
+): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const part = (type: "year" | "month" | "day") =>
+    parts.find((item) => item.type === type)?.value ?? "";
+  const year = part("year");
+  const month = part("month");
+  const day = part("day");
+  return year && month && day ? `${year}-${month}-${day}` : "";
 }
 
 export function formatRelativeTime(value: string): string {
@@ -97,4 +141,61 @@ export function formatRelativeTime(value: string): string {
   const days = Math.floor(hours / 24);
   if (days < 7) return `${days}d ago`;
   return formatNotificationStamp(value);
+}
+
+export function formatMeetingEndedTime(
+  value: string,
+  now = Date.now(),
+  timeZone = "Asia/Bangkok"
+): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+
+  const elapsedMs = Math.max(0, now - date.getTime());
+  const minutes = Math.floor(elapsedMs / 60_000);
+  if (minutes < 1) return "now";
+  if (minutes < 60) {
+    return `${minutes} ${minutes === 1 ? "minute" : "minutes"} ago`;
+  }
+
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) {
+    return `${hours} ${hours === 1 ? "hour" : "hours"} ago`;
+  }
+
+  const days = Math.floor(hours / 24);
+  if (days < 7) {
+    return `${days} ${days === 1 ? "day" : "days"} ago`;
+  }
+  if (days < 30) {
+    const weeks = Math.floor(days / 7);
+    return `${weeks} ${weeks === 1 ? "week" : "weeks"} ago`;
+  }
+
+  return date.toLocaleDateString("en-GB", {
+    timeZone,
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  });
+}
+
+export function formatLiveElapsedTime(value: string, now = Date.now()): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+
+  const elapsedMs = Math.max(0, now - date.getTime());
+  const minutes = Math.floor(elapsedMs / 60_000);
+  if (minutes < 1) return "now";
+  if (minutes < 60) {
+    return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
+  }
+
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) {
+    return `${hours} ${hours === 1 ? "hour" : "hours"}`;
+  }
+
+  const days = Math.floor(hours / 24);
+  return `${days} ${days === 1 ? "day" : "days"}`;
 }

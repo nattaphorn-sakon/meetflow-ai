@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { Calendar, Flag } from "lucide-react";
 import UserAvatar from "@/app/components/ui/UserAvatar";
+import ProfileLink from "@/app/components/ui/ProfileLink";
 
 type TaskCardProps = {
-  id?: string | number; // เพิ่ม id เพื่อใช้ทำ URL
+  id?: string | number;
   tag: string;
   tagColor: string;
   title: string;
@@ -19,7 +20,7 @@ type TaskCardProps = {
 };
 
 export default function TaskCard({
-  id = "1", // ค่า default เป็น 1
+  id = "1",
   tag,
   tagColor,
   title,
@@ -31,7 +32,6 @@ export default function TaskCard({
   assigneeName,
   assigneeProfileImage,
 }: TaskCardProps) {
-  // สีของ Flag ตามระดับ Priority
   const flagColor =
     priority === "High"
       ? "text-red-500"
@@ -41,44 +41,51 @@ export default function TaskCard({
 
   return (
     <Link href={`/tasks/${id}`} className="block">
-      <div className="flex flex-col gap-3 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm transition hover:shadow-md cursor-pointer">
-        {/* Tag */}
+      <div className="flex flex-col gap-4 rounded-2xl border border-slate-100 bg-white p-5 shadow-sm transition hover:shadow-md cursor-pointer">
         <div>
           <span
-            className={`inline-block rounded-md px-2 py-0.5 text-[11px] font-medium ${tagColor}`}
+            className={`inline-block rounded-md px-2.5 py-1 text-sm font-medium ${tagColor}`}
           >
             {tag}
           </span>
         </div>
 
-        {/* Title */}
-        <h3 className="text-sm font-semibold text-slate-800">{title}</h3>
+        <h3 className="text-lg font-medium leading-snug text-slate-600">
+          {title}
+        </h3>
 
-        {/* Footer Details */}
-        <div className="flex items-center justify-between pt-1 text-xs text-slate-400">
-          <div className="flex items-center gap-3">
-            {/* Priority Flag */}
-            <div className="flex items-center gap-1 font-medium capitalize">
-              <Flag size={14} className={flagColor} />
+        <div className="flex items-center justify-between gap-3 pt-0.5 text-sm text-slate-500">
+          <div className="flex items-center gap-3.5">
+            <div className="flex items-center gap-1.5 font-medium capitalize">
+              <Flag size={16} className={flagColor} />
               <span className={flagColor}>{priority}</span>
             </div>
 
-            {/* Date */}
-            <div className="flex items-center gap-1">
-              <Calendar size={13} />
+            <div className="flex items-center gap-1.5">
+              <Calendar size={16} />
               <span>{date}</span>
             </div>
           </div>
 
-          {/* Assignee Avatar */}
-          <UserAvatar
+          <ProfileLink
             userId={assigneeUserId}
-            src={assigneeProfileImage}
-            name={assigneeName}
-            email={assigneeName}
-            initials={assigneeInitials}
-            className="flex h-6 w-6 items-center justify-center overflow-hidden rounded-full text-[10px] font-bold text-white"
-          />
+            className="flex min-w-0 items-center gap-2"
+          >
+            <UserAvatar
+              profileLink={false}
+              userId={assigneeUserId}
+              src={assigneeProfileImage}
+              name={assigneeName}
+              email={assigneeName}
+              initials={assigneeInitials}
+              className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full text-sm font-semibold text-white"
+            />
+            {assigneeName ? (
+              <span className="max-w-[140px] truncate text-base font-medium text-slate-500 hover:underline">
+                {assigneeName}
+              </span>
+            ) : null}
+          </ProfileLink>
         </div>
       </div>
     </Link>

@@ -32,6 +32,27 @@ export async function getNotificationDetail(
     throw new HttpError(404, "Notification not found");
   }
 
+  if (record.type === NOTIFICATION_TYPES.workspaceMemberRemoved) {
+    return {
+      ...record,
+      actor_user_id: null,
+      actor_name: null,
+      actor_image: null,
+      actor: null,
+      workspace: record.workspace_id
+        ? {
+            workspace_id: record.workspace_id,
+            name: record.workspace_name || "Workspace",
+            accessible: false,
+          }
+        : null,
+      project: null,
+      meeting: null,
+      task: null,
+      unavailable: null,
+    };
+  }
+
   let unavailable: string | null = null;
 
   let workspace: NotificationDetail["workspace"] = record.workspace_id

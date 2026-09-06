@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import type { DashboardDto } from "@/app/lib/api";
+import { formatProjectDue, projectStatusStyle } from "@/app/lib/project-display";
 
 type UpcomingDeadlinesProps = {
   items: DashboardDto["upcomingDeadlines"];
@@ -16,12 +17,7 @@ export default function UpcomingDeadlines({ items }: UpcomingDeadlinesProps) {
       ) : (
         <div className="grid grid-cols-4 gap-4">
           {items.map((item) => {
-            const color =
-              item.progress < 40
-                ? "bg-red-500"
-                : item.progress < 70
-                  ? "bg-amber-500"
-                  : "bg-green-500";
+            const statusStyle = projectStatusStyle(item.status);
             return (
               <Link
                 key={item.id}
@@ -30,15 +26,26 @@ export default function UpcomingDeadlines({ items }: UpcomingDeadlinesProps) {
               >
                 <div className="mb-2 flex items-start justify-between gap-2">
                   <h3 className="text-base font-medium text-[#111827]">{item.title}</h3>
+                  {item.status ? (
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${statusStyle.badge}`}
+                    >
+                      {item.status}
+                    </span>
+                  ) : null}
                 </div>
-                <p className="mb-4 text-sm text-gray-500">Due {item.dueDate}</p>
+                <p className="mb-4 text-sm text-gray-500">
+                  Due {formatProjectDue(item.dueDate)}
+                </p>
                 <div className="mt-auto h-1.5 overflow-hidden rounded-full bg-gray-100">
                   <div
-                    className={`h-full rounded-full ${color}`}
+                    className={`h-full rounded-full ${statusStyle.progress}`}
                     style={{ width: `${item.progress}%` }}
                   />
                 </div>
-                <p className="mt-2 text-sm text-gray-500">{item.progress}% complete</p>
+                <p className={`mt-2 text-sm ${statusStyle.text}`}>
+                  {item.progress}% complete
+                </p>
               </Link>
             );
           })}

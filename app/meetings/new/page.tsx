@@ -13,6 +13,7 @@ import AttachmentsCard from "@/app/components/meetings/AttachmentsCard";
 import { useApp } from "@/app/context/AppContext";
 import { useAuth } from "@/app/context/AuthContext";
 import { useToast } from "@/app/components/ui/Toast";
+import { api } from "@/app/lib/api";
 import { sameUserId, toUserId, uniqueUserIds } from "@/lib/user-id";
 import type { DirectoryMember } from "@/app/types";
 
@@ -25,6 +26,7 @@ export default function NewMeetingPage() {
   const [submitting, setSubmitting] = useState(false);
   const [aiEnabled, setAiEnabled] = useState(true);
   const [selectedMembers, setSelectedMembers] = useState<DirectoryMember[]>([]);
+  const [attachments, setAttachments] = useState<File[]>([]);
   const [form, setForm] = useState<MeetingFormValue>({
     title: "",
     description: "",
@@ -102,7 +104,18 @@ export default function NewMeetingPage() {
       if (!meeting.id) {
         throw new Error("Meeting was saved but the server did not return an ID.");
       }
-      showToast("Meeting created");
+      const uploads = await Promise.all(
+        attachments.map((file) =>
+          api.uploadAttachment("meeting", meeting.id, file)
+        )
+      );
+      const failedUploads = uploads.filter((result) => !result.ok);
+      showToast(
+        failedUploads.length > 0
+          ? `Meeting created, but ${failedUploads.length} attachment(s) could not be uploaded.`
+          : "Meeting created",
+        failedUploads.length > 0 ? "error" : "success"
+      );
       router.push(`/meetings/${meeting.id}`);
     } catch (err) {
       setError(
@@ -156,7 +169,7 @@ export default function NewMeetingPage() {
             selectedMembers={selectedMembers}
             onMembersChange={setSelectedMembers}
           />
-          <AttachmentsCard />
+          <AttachmentsCard files={attachments} onChange={setAttachments} />
         </div>
         <div className="space-y-6">
           <AISummaryCard enabled={aiEnabled} onChange={setAiEnabled} />

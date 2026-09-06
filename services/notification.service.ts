@@ -8,6 +8,7 @@ import {
   asString,
   ensureNotificationEventColumns,
   ensureWorkspaceInvitationsTable,
+  ensureWorkspaceOwnershipTransfersTable,
   getColumns,
   insertRow,
   pickCol,
@@ -49,6 +50,16 @@ export type NotificationRecord = {
     responded_at: string | null;
     created_at: string | null;
   } | null;
+  ownership_transfer_id: number | null;
+  ownership_transfer_status: string | null;
+  ownership_transfer_created_at: string | null;
+  ownership_transfer_responded_at: string | null;
+  ownership_transfer: {
+    ownership_transfer_id: number;
+    status: string;
+    responded_at: string | null;
+    created_at: string | null;
+  } | null;
 };
 
 function meetingIdFromLink(link: unknown): number | null {
@@ -70,6 +81,7 @@ function mapRow(row: RowDataPacket): NotificationRecord {
   const desc = row.description ?? row.body ?? row.desc ?? row.message;
   const read = row.is_read ?? row.isRead ?? row.read;
   const type = eventTypeFromRow(row);
+  const hideActor = type === NOTIFICATION_TYPES.workspaceMemberRemoved;
   return {
     notification_id: asNumber(idCol),
     title: asString(row.title),
@@ -79,9 +91,17 @@ function mapRow(row: RowDataPacket): NotificationRecord {
     ui_type: uiTypeForNotification(type),
     link: row.link ? asString(row.link) : null,
     created_at: row.created_at ? asString(row.created_at) : null,
-    actor_user_id: row.actor_user_id ? asNumber(row.actor_user_id) : null,
-    actor_name: row.actor_name ? asString(row.actor_name) : null,
-    actor_image: asNullableString(row.actor_image),
+    actor_user_id: hideActor
+      ? null
+      : row.actor_user_id
+        ? asNumber(row.actor_user_id)
+        : null,
+    actor_name: hideActor
+      ? null
+      : row.actor_name
+        ? asString(row.actor_name)
+        : null,
+    actor_image: hideActor ? null : asNullableString(row.actor_image),
     workspace_id: row.workspace_id ? asNumber(row.workspace_id) : null,
     workspace_name: row.workspace_name ? asString(row.workspace_name) : null,
     project_id: row.project_id ? asNumber(row.project_id) : null,
@@ -113,6 +133,34 @@ function mapRow(row: RowDataPacket): NotificationRecord {
             : null,
           created_at: row.invitation_created_at
             ? asString(row.invitation_created_at)
+            : null,
+        }
+      : null,
+    ownership_transfer_id: row.ownership_transfer_id
+      ? asNumber(row.ownership_transfer_id)
+      : null,
+    ownership_transfer_status: row.ownership_transfer_status
+      ? asString(row.ownership_transfer_status)
+      : row.ownership_transfer_id
+        ? "pending"
+        : null,
+    ownership_transfer_created_at: row.ownership_transfer_created_at
+      ? asString(row.ownership_transfer_created_at)
+      : null,
+    ownership_transfer_responded_at: row.ownership_transfer_responded_at
+      ? asString(row.ownership_transfer_responded_at)
+      : null,
+    ownership_transfer: row.ownership_transfer_id
+      ? {
+          ownership_transfer_id: asNumber(row.ownership_transfer_id),
+          status: row.ownership_transfer_status
+            ? asString(row.ownership_transfer_status)
+            : "pending",
+          responded_at: row.ownership_transfer_responded_at
+            ? asString(row.ownership_transfer_responded_at)
+            : null,
+          created_at: row.ownership_transfer_created_at
+            ? asString(row.ownership_transfer_created_at)
             : null,
         }
       : null,
@@ -158,6 +206,7 @@ async function valueForTypeColumn(column: string, eventType: string): Promise<st
 export async function listNotifications(userId: number) {
   await ensureNotificationEventColumns();
   await ensureWorkspaceInvitationsTable();
+  await ensureWorkspaceOwnershipTransfersTable();
   const cols = await getColumns("notifications");
   const recipientCol = await recipientColumn();
   const workspaceName =
@@ -167,28 +216,44 @@ export async function listNotifications(userId: number) {
     (await pickCol("projects", ["title", "project_name", "name"])) ?? "title";
   const meetingTitle =
     (await pickCol("meetings", ["title", "meeting_title", "name"])) ?? "title";
+  const taskTitle =
+    (await pickCol("tasks", ["title", "task_name", "name"])) ?? "title";
   const hasActor = cols.has("actor_user_id");
   const hasWorkspace = cols.has("workspace_id");
   const hasProject = cols.has("project_id");
   const hasMeeting = cols.has("meeting_id");
   const hasTask = cols.has("task_id");
   const hasInvitation = cols.has("invitation_id");
+  const hasOwnershipTransfer = cols.has("ownership_transfer_id");
+  const joinProject = hasProject || hasTask;
+  const joinWorkspace = hasWorkspace || joinProject;
+  const projectKey = [hasProject ? "n.project_id" : null, hasTask ? "t.project_id" : null]
+    .filter(Boolean)
+    .join(", ");
+  const workspaceKey = [
+    hasWorkspace ? "n.workspace_id" : null,
+    joinProject ? "p.workspace_id" : null,
+  ]
+    .filter(Boolean)
+    .join(", ");
 
   const [rows] = await getPool().execute<RowDataPacket[]>(
     `SELECT n.*
             ${hasActor ? ", a.full_name AS actor_name, a.profile_image AS actor_image" : ""}
-            ${hasWorkspace ? `, w.\`${workspaceName}\` AS workspace_name` : ""}
-            ${hasProject ? `, p.\`${projectTitle}\` AS project_name` : ""}
+            ${joinWorkspace ? `, w.\`${workspaceName}\` AS workspace_name` : ""}
+            ${joinProject ? `, p.\`${projectTitle}\` AS project_name` : ""}
             ${hasMeeting ? `, m.\`${meetingTitle}\` AS meeting_title` : ""}
-            ${hasTask ? ", t.title AS task_title" : ""}
+            ${hasTask ? `, t.\`${taskTitle}\` AS task_title` : ""}
             ${hasInvitation ? ", wi.status AS invitation_status, wi.created_at AS invitation_created_at, wi.responded_at AS invitation_responded_at" : ""}
+            ${hasOwnershipTransfer ? ", ot.status AS ownership_transfer_status, ot.created_at AS ownership_transfer_created_at, ot.responded_at AS ownership_transfer_responded_at" : ""}
      FROM notifications n
      ${hasActor ? "LEFT JOIN users a ON a.user_id = n.actor_user_id" : ""}
-     ${hasWorkspace ? "LEFT JOIN workspaces w ON w.workspace_id = n.workspace_id" : ""}
-     ${hasProject ? "LEFT JOIN projects p ON p.project_id = n.project_id" : ""}
-     ${hasMeeting ? "LEFT JOIN meetings m ON m.meeting_id = n.meeting_id" : ""}
      ${hasTask ? "LEFT JOIN tasks t ON t.task_id = n.task_id" : ""}
+     ${hasMeeting ? "LEFT JOIN meetings m ON m.meeting_id = n.meeting_id" : ""}
+     ${joinProject ? `LEFT JOIN projects p ON p.project_id = COALESCE(${projectKey})` : ""}
+     ${joinWorkspace ? `LEFT JOIN workspaces w ON w.workspace_id = COALESCE(${workspaceKey})` : ""}
      ${hasInvitation ? "LEFT JOIN workspace_invitations wi ON wi.workspace_invitation_id = n.invitation_id" : ""}
+     ${hasOwnershipTransfer ? "LEFT JOIN workspace_ownership_transfers ot ON ot.ownership_transfer_id = n.ownership_transfer_id" : ""}
      WHERE n.\`${recipientCol}\` = ?
      ORDER BY n.notification_id DESC`,
     [userId]
@@ -244,6 +309,7 @@ export type NotificationInsertInput = {
   meetingId?: number | null;
   taskId?: number | null;
   invitationId?: number | null;
+  ownershipTransferId?: number | null;
   link?: string | null;
   skipSelf?: boolean;
 };
@@ -347,6 +413,7 @@ export async function insertNotificationRow(
       meeting_id: input.meetingId ?? null,
       task_id: input.taskId ?? null,
       invitation_id: input.invitationId ?? null,
+      ownership_transfer_id: input.ownershipTransferId ?? null,
     },
     db
   );

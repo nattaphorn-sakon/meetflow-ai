@@ -1,7 +1,36 @@
+import type { RowDataPacket } from "mysql2";
+
+import { getPool } from "@/lib/db";
 import { HttpError } from "@/lib/http";
 import { findUserByEmail, type SessionUser } from "@/lib/auth-server";
-import { verifyPassword } from "@/lib/password";
+import { inspectPasswordFormat, verifyPassword } from "@/lib/password";
+import { normalizeEmail } from "@/lib/email";
 import { createUser } from "@/services/user.service";
+
+export type AuthErrorCode =
+  | "USER_NOT_FOUND"
+  | "PASSWORD_MISMATCH"
+  | "DATABASE_ERROR"
+  | "ACCOUNT_DISABLED";
+
+const GENERIC_LOGIN_MESSAGE = "Invalid email or password";
+
+function loginError(status: number, code: AuthErrorCode, message = GENERIC_LOGIN_MESSAGE) {
+  return new HttpError(status, message, code);
+}
+
+async function logDatabaseTarget() {
+  try {
+    const [rows] = await getPool().query<RowDataPacket[]>(
+      "SELECT DATABASE() AS db_name, @@port AS db_port"
+    );
+    console.log("[AUTH] database name:", String(rows[0]?.db_name || process.env.DB_NAME || ""));
+    console.log("[AUTH] database port:", Number(rows[0]?.db_port || process.env.DB_PORT || 0));
+  } catch {
+    console.log("[AUTH] database name:", process.env.DB_NAME || "unknown");
+    console.log("[AUTH] database port:", Number(process.env.DB_PORT || 0) || "unknown");
+  }
+}
 
 export async function registerUser(input: {
   full_name: string;
@@ -12,7 +41,10 @@ export async function registerUser(input: {
   if (existing) {
     throw new HttpError(409, "This email is already registered");
   }
-  await createUser(input);
+  await createUser({
+    ...input,
+    email: normalizeEmail(input.email),
+  });
   return { message: "Account created successfully. Please sign in." };
 }
 
@@ -20,16 +52,40 @@ export async function authenticateUser(input: {
   email: string;
   password: string;
 }): Promise<SessionUser & { password_hash: string }> {
-  const user = await findUserByEmail(input.email);
+  await logDatabaseTarget();
+  let user: (SessionUser & { password_hash: string }) | null = null;
+  try {
+    user = await findUserByEmail(input.email);
+  } catch (error) {
+    console.error("[AUTH] database lookup failed");
+    console.error(error);
+    throw loginError(500, "DATABASE_ERROR", "Unable to connect to server");
+  }
+
+  console.log("[AUTH] email found:", Boolean(user));
   if (!user) {
-    throw new HttpError(401, "Invalid email or password");
+    throw loginError(401, "USER_NOT_FOUND");
   }
-  if (user.status.toLowerCase() !== "active") {
-    throw new HttpError(403, "Your account is inactive");
+
+  const format = inspectPasswordFormat(user.password_hash);
+  console.log("[AUTH] stored password format:", format);
+
+  if (user.status.trim().toLowerCase() !== "active") {
+    throw loginError(403, "ACCOUNT_DISABLED", "Your account is inactive");
   }
-  const matches = await verifyPassword(input.password, user.password_hash);
+
+  let matches = false;
+  try {
+    matches = await verifyPassword(input.password, user.password_hash);
+  } catch (error) {
+    console.error("[AUTH] password verify failed");
+    console.error(error);
+    throw loginError(500, "DATABASE_ERROR", "Unable to connect to server");
+  }
+
+  console.log("[AUTH] password match:", matches);
   if (!matches) {
-    throw new HttpError(401, "Invalid email or password");
+    throw loginError(401, "PASSWORD_MISMATCH");
   }
   return user;
 }

@@ -81,7 +81,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         body: JSON.stringify({ email, password, remember }),
       });
       if (!result.ok || !result.data) {
-        return result.message || "Invalid email or password";
+        const message = result.message || "Invalid email or password";
+        if (process.env.NODE_ENV !== "production" && result.code) {
+          return `${message} (${result.code})`;
+        }
+        return message;
       }
       const next = withUserProfile(toAuthUser(result.data));
       persistAuthUser(next, remember);

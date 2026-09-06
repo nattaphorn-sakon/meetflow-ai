@@ -169,6 +169,7 @@ export default function ProfilePage() {
         <div className="avatar-wrapper">
           <div className="profile-avatar">
             <UserAvatar
+              profileLink={false}
               src={displayAvatar}
               userId={user?.userId}
               email={displayEmail}
@@ -225,7 +226,9 @@ export default function ProfilePage() {
         </div>
 
         <div className="user-details">
-          <h2>{`${displayFirst} ${displayLast}`.trim() || "Your profile"}</h2>
+          <h2 data-no-translate="true">
+            {`${displayFirst} ${displayLast}`.trim() || "Your profile"}
+          </h2>
           <p className="email-sub">
             {displayEmail || "—"}
             {displayJob ? (

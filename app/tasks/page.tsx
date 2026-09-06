@@ -9,10 +9,11 @@ import TaskHeader from "@/app/components/task/TaskHeader";
 import TaskColumn from "@/app/components/task/TaskColumn";
 import TaskCard from "@/app/components/task/TaskCard";
 import TaskTable from "@/app/components/task/TaskTable";
+import StatusSelect from "@/app/components/task/StatusSelect";
 import CreateTaskModal from "@/app/components/task/CreateTaskModal";
 import { useApp } from "@/app/context/AppContext";
 import { useToast } from "@/app/components/ui/Toast";
-import { formatDueLabel } from "@/app/lib/ids";
+import { assigneeCandidates } from "@/app/lib/assignee-options";
 import type { TaskStatus } from "@/app/types";
 
 export default function TasksPage() {
@@ -34,6 +35,12 @@ export default function TasksPage() {
 
   const byStatus = (status: TaskStatus) =>
     filtered.filter((task) => task.status === status);
+
+  const defaultProject = projects[0];
+  const assigneeMembers = useMemo(
+    () => assigneeCandidates(directory, defaultProject),
+    [defaultProject, directory]
+  );
 
   return (
     <div className="app-shell flex min-h-screen w-full">
@@ -103,19 +110,20 @@ export default function TasksPage() {
                         assigneeName={task.assignee}
                         assigneeProfileImage={task.assigneeProfileImage}
                       />
-                      <select
+                      <StatusSelect
+                        size="sm"
                         value={task.status}
-                        onChange={(event) =>
-                          updateTask(task.id, {
-                            status: event.target.value as TaskStatus,
-                          })
-                        }
-                        className="w-full rounded-xl border border-slate-100 bg-white px-2 py-1 text-[10px] text-slate-500"
-                      >
-                        <option>To Do</option>
-                        <option>In Progress</option>
-                        <option>Done</option>
-                      </select>
+                        onChange={(status) => {
+                          void updateTask(task.id, { status }).catch((error) => {
+                            showToast(
+                              error instanceof Error
+                                ? error.message
+                                : "Unable to update task.",
+                              "error"
+                            );
+                          });
+                        }}
+                      />
                     </div>
                   ))}
                 </TaskColumn>
@@ -130,24 +138,24 @@ export default function TasksPage() {
       <CreateTaskModal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
+        members={assigneeMembers}
         onCreateTask={async (newTask) => {
-          const projectId = projects[0]?.id;
-          const assignee = directory.find((member) => member.userId);
+          const projectId = defaultProject?.id;
           if (!projectId || projectId <= 0) {
             showToast("Create a project first.", "error");
             return;
           }
-          if (!assignee?.userId) {
-            showToast("No workspace members available.", "error");
+          if (!newTask.assignee?.userId) {
+            showToast("Select an assignee.", "error");
             return;
           }
           try {
             await createTask({
               title: newTask.title,
               projectId,
-              assignee,
+              assignee: newTask.assignee,
               priority: newTask.priority,
-              due: formatDueLabel(newTask.dueDate),
+              due: newTask.dueDate,
             });
             showToast("Task created");
           } catch (error) {

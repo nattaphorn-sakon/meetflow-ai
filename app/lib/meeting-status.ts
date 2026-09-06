@@ -2,6 +2,7 @@ export {
   MeetingDbStatus,
   meetingLifecycle,
   meetingListTab,
+  meetingListTabWithPresence,
   meetingScheduleTab,
   meetingStatusToDb,
   meetingUiStatusFromRaw,

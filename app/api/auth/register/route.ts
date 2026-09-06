@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import bcrypt from "bcryptjs";
 import type { ResultSetHeader, RowDataPacket } from "mysql2";
 
 import { pool } from "@/lib/db";
@@ -7,12 +6,14 @@ import { jsonError } from "@/lib/api-response";
 import { parseBody, readJson, HttpError } from "@/lib/http";
 import { registerSchema } from "@/lib/validation";
 import { isDuplicateError } from "@/lib/api-response";
+import { hashPassword } from "@/lib/password";
+import { normalizeEmail } from "@/lib/email";
 
 export async function POST(request: Request) {
   try {
     const body = parseBody(registerSchema, await readJson(request));
     const full_name = body.full_name.trim();
-    const email = body.email.trim().toLowerCase();
+    const email = normalizeEmail(body.email);
     const password = body.password;
 
     if (!full_name || !email || !password) {
@@ -20,14 +21,14 @@ export async function POST(request: Request) {
     }
 
     const [existing] = await pool.execute<RowDataPacket[]>(
-      `SELECT user_id FROM users WHERE email = ? LIMIT 1`,
+      `SELECT user_id FROM users WHERE LOWER(TRIM(email)) = ? LIMIT 1`,
       [email]
     );
     if (existing[0]) {
       return jsonError("This email is already registered", 409);
     }
 
-    const passwordHash = await bcrypt.hash(password, 10);
+    const passwordHash = await hashPassword(password);
 
     await pool.execute<ResultSetHeader>(
       `INSERT INTO users (full_name, email, password_hash, role, status)
@@ -44,7 +45,7 @@ export async function POST(request: Request) {
     );
   } catch (error) {
     if (error instanceof HttpError) {
-      return jsonError(error.message, error.status);
+      return jsonError(error.message, error.status, error.code);
     }
     if (isDuplicateError(error)) {
       return jsonError("This email is already registered", 409);

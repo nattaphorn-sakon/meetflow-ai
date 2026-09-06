@@ -10,12 +10,13 @@ import TaskSummary from "@/app/components/ProjectDetail/TaskSummary";
 import RecentTasks from "@/app/components/ProjectDetail/RecentTasks";
 import TeamCard from "@/app/components/ProjectDetail/TeamCard";
 import UpcomingMeetings from "@/app/components/ProjectDetail/UpcomingMeetings";
+import ProjectActivity from "@/app/components/ProjectDetail/ProjectActivity";
 import CreateTaskModal from "@/app/components/task/CreateTaskModal";
 import Modal from "@/app/components/ui/Modal";
 import ConfirmDialog from "@/app/components/ui/ConfirmDialog";
 import { useApp } from "@/app/context/AppContext";
 import { useToast } from "@/app/components/ui/Toast";
-import { formatDueLabel } from "@/app/lib/ids";
+import { assigneeCandidates } from "@/app/lib/assignee-options";
 import WorkspaceMemberPicker from "@/app/components/members/WorkspaceMemberPicker";
 
 export default function ProjectDetailPage() {
@@ -25,9 +26,11 @@ export default function ProjectDetailPage() {
     projects,
     tasks,
     meetings,
+    notifications,
     directory,
     membersLoading,
     createTask,
+    updateProject,
     addProjectMember,
     removeProjectMember,
     deleteProject,
@@ -39,6 +42,7 @@ export default function ProjectDetailPage() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [addingId, setAddingId] = useState<number | null>(null);
   const [memberQuery, setMemberQuery] = useState("");
+  const [savingProject, setSavingProject] = useState(false);
 
   const project = projects.find((item) => item.id === Number(params.id));
   const projectTasks = useMemo(
@@ -73,9 +77,25 @@ export default function ProjectDetailPage() {
     <div className="w-full space-y-6">
       <ProjectHero
         project={project}
+        saving={savingProject}
         onStartMeeting={() => router.push("/meetings/new")}
         onEdit={() => router.push("/projects")}
         onDelete={() => setDeleteOpen(true)}
+        onSave={async (patch) => {
+          setSavingProject(true);
+          try {
+            await updateProject(project.id, patch);
+            showToast("Project updated");
+          } catch (error) {
+            showToast(
+              error instanceof Error ? error.message : "Unable to update project.",
+              "error"
+            );
+            throw error;
+          } finally {
+            setSavingProject(false);
+          }
+        }}
       />
       <ProjectProgress project={project} />
       <ProjectTabs value={tab} onChange={setTab} />
@@ -143,27 +163,30 @@ export default function ProjectDetailPage() {
       )}
 
       {tab === "Activity" && (
-        <div className="rounded-3xl border border-gray-200 bg-white p-6 text-gray-500">
-          Recent project activity is generated from tasks and meetings in this workspace.
-        </div>
+        <ProjectActivity
+          projectId={project.id}
+          notifications={notifications}
+          tasks={projectTasks}
+          meetings={projectMeetings}
+        />
       )}
 
       <CreateTaskModal
         isOpen={taskOpen}
         onClose={() => setTaskOpen(false)}
+        members={assigneeCandidates(directory, project)}
         onCreateTask={async (task) => {
-          const assignee = directory.find((member) => member.userId);
-          if (!assignee?.userId) {
-            showToast("No workspace members available.", "error");
+          if (!task.assignee?.userId) {
+            showToast("Select an assignee.", "error");
             return;
           }
           try {
             await createTask({
               title: task.title,
               projectId: project.id,
-              assignee,
+              assignee: task.assignee,
               priority: task.priority,
-              due: formatDueLabel(task.dueDate) === "TBD" ? task.dueDate : formatDueLabel(task.dueDate),
+              due: task.dueDate,
             });
             showToast("Task added");
           } catch (error) {

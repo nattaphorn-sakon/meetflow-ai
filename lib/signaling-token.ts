@@ -62,6 +62,41 @@ export function verifyUserRealtimeToken(token: string): UserRealtimePayload | nu
   }
 }
 
+export function verifyInternalEmitToken(token: string): boolean {
+  try {
+    const decoded = jwt.verify(token, jwtSecret());
+    return Boolean(
+      decoded &&
+        typeof decoded === "object" &&
+        (decoded as { purpose?: string }).purpose === INTERNAL_EMIT_PURPOSE
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function verifyInternalMeetingChatToken(
+  token: string
+): { meeting_id: number; user_id: number } | null {
+  try {
+    const decoded = jwt.verify(token, jwtSecret());
+    if (!decoded || typeof decoded !== "object") return null;
+    const value = decoded as {
+      purpose?: string;
+      meeting_id?: unknown;
+      user_id?: unknown;
+    };
+    if (value.purpose !== INTERNAL_EMIT_PURPOSE) return null;
+    const meetingId = Number(value.meeting_id);
+    const userId = Number(value.user_id);
+    if (!Number.isInteger(meetingId) || meetingId <= 0) return null;
+    if (!Number.isInteger(userId) || userId <= 0) return null;
+    return { meeting_id: meetingId, user_id: userId };
+  } catch {
+    return null;
+  }
+}
+
 export function verifySignalingToken(token: string): SignalingPayload | null {
   try {
     const decoded = jwt.verify(token, jwtSecret());

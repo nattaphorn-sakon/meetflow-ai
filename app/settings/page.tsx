@@ -57,15 +57,22 @@ export default function SettingsPage() {
       return;
     }
     const settings = mergeUserSettings(user.settings);
-    setSelectedTheme(settings.theme);
-    setGeneral({
-      language: settings.language,
-      timeFormat: settings.timeFormat,
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      setSelectedTheme(settings.theme);
+      setGeneral({
+        language: settings.language,
+        timeFormat: settings.timeFormat,
+      });
+      setNotifications(settings.notifications);
+      setIntegrations(settings.integrations);
+      setTwoFactor(settings.twoFactor);
     });
-    setNotifications(settings.notifications);
-    setIntegrations(settings.integrations);
-    setTwoFactor(settings.twoFactor);
-  }, [ready, user?.id, router]);
+    return () => {
+      cancelled = true;
+    };
+  }, [ready, user, router]);
 
   const applyTheme = (next: ThemePreference) => {
     setSelectedTheme(next);
@@ -77,6 +84,44 @@ export default function SettingsPage() {
         theme: next,
       });
     }
+  };
+
+  const applyLanguage = (language: LanguagePreference) => {
+    setGeneral((current) => ({ ...current, language }));
+    setError("");
+    if (user) {
+      updateSettings({
+        ...mergeUserSettings(user.settings),
+        language,
+      });
+    }
+  };
+
+  const connectIntegration = (
+    key: keyof typeof integrations,
+    label: string
+  ) => {
+    if (integrations[key]) {
+      showToast(
+        general.language === "th"
+          ? `${label} เชื่อมต่ออยู่แล้ว`
+          : `${label} is already connected`
+      );
+      return;
+    }
+    const next = { ...integrations, [key]: true };
+    setIntegrations(next);
+    if (user) {
+      updateSettings({
+        ...mergeUserSettings(user.settings),
+        integrations: next,
+      });
+    }
+    showToast(
+      general.language === "th"
+        ? `เชื่อมต่อ ${label} สำเร็จ`
+        : `${label} connected successfully`
+    );
   };
 
   const currentSettings = (): UserSettings =>
@@ -241,10 +286,7 @@ export default function SettingsPage() {
                 <select
                   value={general.language}
                   onChange={(e) =>
-                    setGeneral({
-                      ...general,
-                      language: e.target.value as LanguagePreference,
-                    })
+                    applyLanguage(e.target.value as LanguagePreference)
                   }
                 >
                   <option value="en">English (US)</option>
@@ -369,10 +411,7 @@ export default function SettingsPage() {
                     integrations.googleCalendar ? "connected" : ""
                   }`}
                   onClick={() =>
-                    setIntegrations({
-                      ...integrations,
-                      googleCalendar: !integrations.googleCalendar,
-                    })
+                    connectIntegration("googleCalendar", "Google Calendar")
                   }
                 >
                   {integrations.googleCalendar ? "Manage Sync" : "Connect"}
@@ -393,9 +432,7 @@ export default function SettingsPage() {
                 <button
                   type="button"
                   className={`btn-connect ${integrations.slack ? "connected" : ""}`}
-                  onClick={() =>
-                    setIntegrations({ ...integrations, slack: !integrations.slack })
-                  }
+                  onClick={() => connectIntegration("slack", "Slack")}
                 >
                   {integrations.slack ? "Manage Sync" : "Connect"}
                 </button>
@@ -415,9 +452,7 @@ export default function SettingsPage() {
                 <button
                   type="button"
                   className={`btn-connect ${integrations.notion ? "connected" : ""}`}
-                  onClick={() =>
-                    setIntegrations({ ...integrations, notion: !integrations.notion })
-                  }
+                  onClick={() => connectIntegration("notion", "Notion")}
                 >
                   {integrations.notion ? "Manage Sync" : "Connect"}
                 </button>

@@ -103,7 +103,7 @@ export async function inviteWorkspaceMember(
     userId: invitedUserId,
     actorUserId: invitedBy,
     type: NOTIFICATION_TYPES.workspaceInvitation,
-    title: `${inviter.full_name} invited you to join ${workspace.name}`,
+    title: `${inviter.full_name} invited you to join workspace ${workspace.name}`,
     message:
       "Join this workspace to collaborate on projects, meetings and tasks.",
     workspaceId,

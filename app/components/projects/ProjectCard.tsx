@@ -3,6 +3,7 @@
 import { Calendar } from "lucide-react";
 import Link from "next/link";
 import UserAvatar from "@/app/components/ui/UserAvatar";
+import { formatProjectDue, projectStatusStyle } from "@/app/lib/project-display";
 
 type ProjectCardProps = {
   id: number;
@@ -32,41 +33,7 @@ export default function ProjectCard({
   dueDate,
   members,
 }: ProjectCardProps) {
-  const statusStyle =
-    {
-      "In Progress": {
-        badge: "bg-blue-100 text-blue-600",
-        progress: "bg-blue-600",
-        dot: "bg-blue-600",
-        circle: "bg-blue-100",
-      },
-
-      Planning: {
-        badge: "bg-amber-100 text-amber-600",
-        progress: "bg-amber-500",
-        dot: "bg-amber-500",
-        circle: "bg-amber-100",
-      },
-
-      "At Risk": {
-        badge: "bg-red-100 text-red-600",
-        progress: "bg-red-500",
-        dot: "bg-red-500",
-        circle: "bg-red-100",
-      },
-
-      Completed: {
-        badge: "bg-green-100 text-green-600",
-        progress: "bg-green-500",
-        dot: "bg-green-500",
-        circle: "bg-green-100",
-      },
-    }[status] ?? {
-      badge: "bg-gray-100 text-gray-600",
-      progress: "bg-gray-500",
-      dot: "bg-gray-500",
-      circle: "bg-gray-100",
-    };
+  const statusStyle = projectStatusStyle(status);
 
   return (
     <Link href={`/projects/${id}`} className="block">
@@ -89,24 +56,24 @@ export default function ProjectCard({
           </div>
 
           {/* Title */}
-          <h3 className="mt-6 text-lg font-semibold text-[#111827]">
+          <h3 className="mt-6 min-h-7 line-clamp-1 text-lg font-semibold text-[#111827]">
             {title}
           </h3>
 
           {/* Description */}
-          <p className="mt-3 line-clamp-2 text-base leading-7 text-gray-500">
+          <p className="mt-3 min-h-14 line-clamp-2 text-base leading-7 text-gray-500">
             {description}
           </p>
         </div>
 
         {/* Bottom */}
-        <div>
+        <div className="mt-auto">
           {/* Progress */}
           <div>
             <div className="mt-2 mb-1 flex justify-between">
               <span className="text-gray-500">{tasks} tasks</span>
 
-              <span className={statusStyle.badge.split(" ")[1]}>
+              <span className={statusStyle.text}>
                 {progress}%
               </span>
             </div>
@@ -120,7 +87,7 @@ export default function ProjectCard({
           </div>
 
           {/* Footer */}
-          <div className="mt-6 flex items-center justify-between">
+          <div className="mt-6 flex min-h-9 items-center justify-between">
             <div className="flex -space-x-2">
               {(members ?? []).slice(0, 3).map((member, index) => (
                 <UserAvatar
@@ -137,7 +104,7 @@ export default function ProjectCard({
 
             <div className="flex items-center gap-2 text-gray-400">
               <Calendar size={16} />
-              <span>{dueDate}</span>
+              <span>{formatProjectDue(dueDate)}</span>
             </div>
           </div>
         </div>

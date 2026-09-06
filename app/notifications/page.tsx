@@ -14,8 +14,11 @@ import { api, type NotificationDetailDto } from "@/app/lib/api";
 import {
   isMeetingInvitationNotification,
   isPendingWorkspaceInvitation,
+  isProjectUpdatedNotification,
+  isWorkspaceMemberRemovedNotification,
   meetingIdFromNotification,
   notificationClickIntent,
+  projectIdFromNotification,
 } from "@/app/lib/notification-actions";
 import { NOTIFICATION_TYPES } from "@/lib/notification-types";
 
@@ -29,18 +32,26 @@ export default function NotificationsPage() {
     unreadCount,
     markNotificationRead,
     markAllNotificationsRead,
+    deleteNotification,
     clearNotifications,
+    refresh,
     ensureActiveWorkspace,
     acceptWorkspaceInvitation,
     declineWorkspaceInvitation,
+    acceptOwnershipTransfer,
+    declineOwnershipTransfer,
     workspaces,
   } = useApp();
   const { showToast } = useToast();
   const [filter, setFilter] = useState<"all" | "unread">("all");
-  const [busy, setBusy] = useState<{ invitationId: number; kind: BusyKind } | null>(
+  const [busy, setBusy] = useState<{ id: number; kind: BusyKind } | null>(
     null
   );
   const [clearOpen, setClearOpen] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<NotificationItem | null>(
+    null
+  );
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [detail, setDetail] = useState<NotificationDetailDto | null>(null);
   const clickLock = useRef(false);
 
@@ -79,6 +90,18 @@ export default function NotificationsPage() {
           created_at: item.invitationCreatedAt ?? null,
         }
       : null,
+    ownership_transfer_id: item.ownershipTransferId,
+    ownership_transfer_status: item.ownershipTransferStatus,
+    ownership_transfer_created_at: item.ownershipTransferCreatedAt,
+    ownership_transfer_responded_at: item.ownershipTransferRespondedAt,
+    ownership_transfer: item.ownershipTransferId
+      ? {
+          ownership_transfer_id: item.ownershipTransferId,
+          status: item.ownershipTransferStatus || "pending",
+          responded_at: item.ownershipTransferRespondedAt ?? null,
+          created_at: item.ownershipTransferCreatedAt ?? null,
+        }
+      : null,
     actor: item.actorUserId
       ? {
           user_id: item.actorUserId,
@@ -97,7 +120,7 @@ export default function NotificationsPage() {
       ? {
           project_id: item.projectId,
           name: item.projectName || "Project",
-          accessible: false,
+          accessible: true,
         }
       : null,
     meeting: item.meetingId
@@ -144,6 +167,20 @@ export default function NotificationsPage() {
 
   const applyIntent = async (record: NotificationDetailDto) => {
     const intent = notificationClickIntent(record);
+    if (intent.kind === "workspace-home") {
+      setDetail(null);
+      await refresh();
+      router.push("/workspace");
+      return;
+    }
+    if (intent.kind === "ownership-action") {
+      setDetail(null);
+      if (intent.workspaceId) {
+        await ensureActiveWorkspace(intent.workspaceId);
+      }
+      router.push("/workspace");
+      return;
+    }
     if (intent.kind === "invite-modal" || intent.kind === "history-modal") {
       setDetail(record);
       return;
@@ -153,7 +190,16 @@ export default function NotificationsPage() {
       return;
     }
     if (intent.kind === "project") {
-      await goIntent(record, `/projects/${intent.projectId}`, intent.workspaceId);
+      if (intent.workspaceId) {
+        const switched = await ensureActiveWorkspace(intent.workspaceId);
+        if (!switched) {
+          showToast("This project is no longer available.", "error");
+          setDetail(null);
+          return;
+        }
+      }
+      setDetail(null);
+      router.push(`/projects/${intent.projectId}`);
       return;
     }
     if (intent.kind === "meeting") {
@@ -182,6 +228,13 @@ export default function NotificationsPage() {
     clickLock.current = true;
     void markNotificationRead(item.id);
     try {
+      if (isWorkspaceMemberRemovedNotification(item)) {
+        setDetail(null);
+        await markNotificationRead(item.id);
+        await refresh();
+        router.push("/workspace");
+        return;
+      }
       const meetingId = item.meetingId ?? meetingIdFromNotification(item);
       if (isMeetingInvitationNotification(item) && meetingId) {
         await goIntent(
@@ -189,6 +242,19 @@ export default function NotificationsPage() {
           `/meetings/${meetingId}`,
           item.workspaceId ?? null
         );
+        return;
+      }
+      const projectId = projectIdFromNotification(item);
+      if (isProjectUpdatedNotification(item) && projectId) {
+        if (item.workspaceId) {
+          const switched = await ensureActiveWorkspace(item.workspaceId);
+          if (!switched) {
+            showToast("This project is no longer available.", "error");
+            return;
+          }
+        }
+        setDetail(null);
+        router.push(`/projects/${projectId}`);
         return;
       }
       const record = await loadDetail(item);
@@ -216,7 +282,7 @@ export default function NotificationsPage() {
 
   const respond = async (invitationId: number, kind: BusyKind) => {
     if (busy) return;
-    setBusy({ invitationId, kind });
+    setBusy({ id: invitationId, kind });
     const error =
       kind === "accept"
         ? await acceptWorkspaceInvitation(invitationId)
@@ -231,6 +297,45 @@ export default function NotificationsPage() {
       kind === "accept" ? "success" : "info"
     );
     if (detail && detail.invitation_id === invitationId) {
+      const next = await api.notification(detail.notification_id);
+      if (next.ok && next.data) setDetail(next.data);
+    }
+  };
+
+  const removeOne = async (item: NotificationItem) => {
+    if (deletingId) return;
+    setDeletingId(item.id);
+    const error = await deleteNotification(item.id);
+    setDeletingId(null);
+    setPendingDelete(null);
+    if (error) {
+      showToast(error, "error");
+      return;
+    }
+    if (detail && Number(item.id) === detail.notification_id) {
+      setDetail(null);
+    }
+  };
+
+  const respondTransfer = async (transferId: number, kind: BusyKind) => {
+    if (busy) return;
+    setBusy({ id: transferId, kind });
+    const error =
+      kind === "accept"
+        ? await acceptOwnershipTransfer(transferId)
+        : await declineOwnershipTransfer(transferId);
+    setBusy(null);
+    if (error) {
+      showToast(error, "error");
+      return;
+    }
+    showToast(
+      kind === "accept"
+        ? "Ownership transferred successfully."
+        : "Ownership transfer declined",
+      kind === "accept" ? "success" : "info"
+    );
+    if (detail && detail.ownership_transfer_id === transferId) {
       const next = await api.notification(detail.notification_id);
       if (next.ok && next.data) setDetail(next.data);
     }
@@ -283,20 +388,31 @@ export default function NotificationsPage() {
             key={item.id}
             item={item}
             busyKind={
-              item.invitationId && busy?.invitationId === item.invitationId
+              (item.ownershipTransferId && busy?.id === item.ownershipTransferId) ||
+              (item.invitationId && busy?.id === item.invitationId)
                 ? busy.kind
                 : null
             }
             onActivate={() => void activate(item)}
             onAccept={() => {
+              if (item.ownershipTransferId) {
+                void respondTransfer(item.ownershipTransferId, "accept");
+                return;
+              }
               if (!item.invitationId) return;
               void respond(item.invitationId, "accept");
             }}
             onDecline={() => {
+              if (item.ownershipTransferId) {
+                void respondTransfer(item.ownershipTransferId, "decline");
+                return;
+              }
               if (!item.invitationId) return;
               void respond(item.invitationId, "decline");
             }}
             onJoin={() => void joinMeetingRoom(item)}
+            deleting={deletingId === item.id}
+            onDelete={() => setPendingDelete(item)}
           />
         ))}
       </div>
@@ -305,19 +421,34 @@ export default function NotificationsPage() {
         open={Boolean(detail)}
         detail={detail}
         busyKind={
-          detail?.invitation_id && busy?.invitationId === detail.invitation_id
+          detail?.invitation_id && busy?.id === detail.invitation_id
             ? busy.kind
-            : null
+            : detail?.ownership_transfer_id &&
+                busy?.id === detail.ownership_transfer_id
+              ? busy.kind
+              : null
         }
         timezone={timezone}
         onClose={() => setDetail(null)}
         onAccept={() => {
-          if (!detail?.invitation_id) return;
-          void respond(detail.invitation_id, "accept");
+          if (!detail) return;
+          if (detail.invitation_id) {
+            void respond(detail.invitation_id, "accept");
+            return;
+          }
+          if (detail.ownership_transfer_id) {
+            void respondTransfer(detail.ownership_transfer_id, "accept");
+          }
         }}
         onDecline={() => {
-          if (!detail?.invitation_id) return;
-          void respond(detail.invitation_id, "decline");
+          if (!detail) return;
+          if (detail.invitation_id) {
+            void respond(detail.invitation_id, "decline");
+            return;
+          }
+          if (detail.ownership_transfer_id) {
+            void respondTransfer(detail.ownership_transfer_id, "decline");
+          }
         }}
         onPrimary={detail ? () => void goPrimary(detail) : undefined}
         primaryLabel={detail ? primaryFor(detail) : null}
@@ -330,6 +461,22 @@ export default function NotificationsPage() {
         title="Clear notification history?"
         message="This will permanently remove your notifications."
         confirmLabel="Clear"
+        cancelLabel="Cancel"
+      />
+
+      <ConfirmDialog
+        isOpen={Boolean(pendingDelete)}
+        onClose={() => {
+          if (deletingId) return;
+          setPendingDelete(null);
+        }}
+        onConfirm={() => {
+          if (!pendingDelete) return;
+          void removeOne(pendingDelete);
+        }}
+        title="Delete this notification?"
+        message="This will permanently remove this notification."
+        confirmLabel={deletingId ? "Deleting..." : "Delete"}
         cancelLabel="Cancel"
       />
 

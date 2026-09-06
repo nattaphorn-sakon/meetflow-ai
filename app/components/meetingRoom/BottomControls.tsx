@@ -19,8 +19,16 @@ type BottomControlsProps = {
 };
 
 export default function BottomControls({ onEnd, ending, onLeaveCall, extraError }: BottomControlsProps) {
-  const { micOn, cameraOn, mediaError, toggleMic, toggleCamera, stopAll } =
-    useMeetingRoom();
+  const {
+    micOn,
+    cameraOn,
+    screenSharing,
+    mediaError,
+    toggleMic,
+    toggleCamera,
+    toggleScreenShare,
+    stopAll,
+  } = useMeetingRoom();
   const error = extraError || mediaError;
 
   return (
@@ -55,9 +63,12 @@ export default function BottomControls({ onEnd, ending, onLeaveCall, extraError 
           type="button"
           disabled={ending}
           onClick={() => {
+            if (onEnd) {
+              onEnd();
+              return;
+            }
             onLeaveCall?.();
             stopAll();
-            onEnd?.();
           }}
           className="flex h-12 w-12 items-center justify-center rounded-full bg-red-600 text-white transition hover:bg-red-700"
         >
@@ -65,20 +76,13 @@ export default function BottomControls({ onEnd, ending, onLeaveCall, extraError 
         </button>
         <button
           type="button"
-          onClick={async () => {
-            if (!navigator.mediaDevices?.getDisplayMedia) return;
-            try {
-              const screen = await navigator.mediaDevices.getDisplayMedia({
-                video: true,
-              });
-              screen.getTracks().forEach((track) => {
-                track.onended = () => track.stop();
-              });
-            } catch {
-              // user cancelled share
-            }
-          }}
-          className="flex h-12 w-12 items-center justify-center rounded-full bg-[#1e293b] text-white transition hover:bg-[#334155]"
+          onClick={() => void toggleScreenShare()}
+          className={`flex h-12 w-12 items-center justify-center rounded-full text-white transition ${
+            screenSharing
+              ? "bg-emerald-600 hover:bg-emerald-700"
+              : "bg-[#1e293b] hover:bg-[#334155]"
+          }`}
+          aria-label={screenSharing ? "Stop sharing screen" : "Share screen"}
         >
           <MonitorUp size={20} />
         </button>

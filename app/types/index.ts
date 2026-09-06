@@ -76,6 +76,8 @@ export interface TaskComment {
   author: string;
   authorInitials: string;
   authorColor: string;
+  authorUserId?: number;
+  authorImage?: string | null;
   text: string;
   time: string;
 }
@@ -94,6 +96,7 @@ export interface Task {
   assigneeProfileImage?: string | null;
   priority: TaskPriority;
   due: string;
+  dueDate?: string;
   status: TaskStatus;
   tag: string;
   tagColor: string;
@@ -134,6 +137,8 @@ export interface Meeting {
   } | null;
   ai: boolean;
   status: MeetingStatus;
+  liveStartedAt?: string | null;
+  liveEndedAt?: string | null;
   description?: string;
   members: {
     initials: string;
@@ -176,6 +181,16 @@ export interface NotificationItem {
   invitationRespondedAt?: string | null;
   invitation?: {
     invitation_id: number;
+    status: string;
+    responded_at: string | null;
+    created_at?: string | null;
+  } | null;
+  ownershipTransferId?: number | null;
+  ownershipTransferStatus?: string | null;
+  ownershipTransferCreatedAt?: string | null;
+  ownershipTransferRespondedAt?: string | null;
+  ownership_transfer?: {
+    ownership_transfer_id: number;
     status: string;
     responded_at: string | null;
     created_at?: string | null;

@@ -1,4 +1,5 @@
 import { getAvatarColor } from "@/app/lib/avatar";
+import { formatMeetingDate } from "@/app/lib/time";
 import { toUserId } from "@/lib/user-id";
 
 export { toUserId, sameUserId, uniqueUserIds } from "@/lib/user-id";
@@ -26,7 +27,21 @@ export function parseRouteId(
 
 export function formatDueLabel(isoDate: string): string {
   if (!isoDate) return "TBD";
-  const date = new Date(`${isoDate}T00:00:00`);
-  if (Number.isNaN(date.getTime())) return isoDate;
-  return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  const raw = isoDate.trim();
+  if (
+    !raw ||
+    raw === "TBD" ||
+    raw.startsWith("0000-00-00") ||
+    /^0+$/.test(raw.replace(/[-/]/g, ""))
+  ) {
+    return "TBD";
+  }
+  return formatMeetingDate(raw) || "TBD";
+}
+
+export function isoDateOnly(value?: string | null): string {
+  const match = String(value ?? "").trim().match(/^(\d{4}-\d{2}-\d{2})/);
+  if (!match) return "";
+  if (match[1].startsWith("0000")) return "";
+  return match[1];
 }

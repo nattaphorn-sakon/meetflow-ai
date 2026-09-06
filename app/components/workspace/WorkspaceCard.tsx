@@ -2,13 +2,14 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Users, MoreHorizontal, Crown, FolderKanban } from "lucide-react";
+import { Users, MoreHorizontal, Crown, FolderKanban, Clock } from "lucide-react";
 
 import ConfirmDialog from "@/app/components/ui/ConfirmDialog";
 import Modal from "@/app/components/ui/Modal";
 import WorkspaceAvatar from "@/app/components/ui/WorkspaceAvatar";
 import { useApp } from "@/app/context/AppContext";
 import { useToast } from "@/app/components/ui/Toast";
+import { api } from "@/app/lib/api";
 
 type WorkspaceCardProps = {
   id: string;
@@ -49,6 +50,27 @@ export default function WorkspaceCard({
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [pendingOwnerName, setPendingOwnerName] = useState<string | null>(null);
+
+  useEffect(() => {
+    const workspaceId = Number(id);
+    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return;
+    let cancelled = false;
+    const load = () => {
+      void api.pendingOwnershipTransfer(workspaceId).then((result) => {
+        if (cancelled) return;
+        setPendingOwnerName(
+          result.ok && result.data ? result.data.to_full_name : null
+        );
+      });
+    };
+    load();
+    window.addEventListener("mf-ownership-transfer-pending", load);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("mf-ownership-transfer-pending", load);
+    };
+  }, [active, id, owner, members]);
 
   useLayoutEffect(() => {
     if (!menuOpen) return;
@@ -127,6 +149,12 @@ export default function WorkspaceCard({
                 </>
               ) : null}
             </div>
+            {pendingOwnerName ? (
+              <p className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-amber-700">
+                <Clock className="h-3.5 w-3.5" />
+                Waiting for {pendingOwnerName} to accept ownership
+              </p>
+            ) : null}
           </div>
         </div>
 

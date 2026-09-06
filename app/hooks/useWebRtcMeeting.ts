@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { io, type Socket } from "socket.io-client";
 
 import { apiRequest } from "@/app/lib/api-client";
+import type { MeetingChatMessageDto } from "@/app/lib/api";
 
 export type RemoteCallPeer = {
   socketId: string;
@@ -14,6 +15,7 @@ export type RemoteCallPeer = {
   stream: MediaStream | null;
   cameraOn: boolean;
   micOn: boolean;
+  screenSharing: boolean;
 };
 
 type SignalPeer = {
@@ -26,6 +28,7 @@ type SignalPeer = {
   profileImage?: string | null;
   cameraOn?: boolean;
   micOn?: boolean;
+  screenSharing?: boolean;
 };
 
 function signalingUrl() {
@@ -78,6 +81,7 @@ function normalizeSignalPeer(peer: SignalPeer, fallbackSocketId?: string): Signa
     profileImage: peer.profileImage ?? null,
     cameraOn: peer.cameraOn,
     micOn: peer.micOn,
+    screenSharing: peer.screenSharing,
   };
 }
 
@@ -129,17 +133,25 @@ function logPeerConnection(label: string, pc: RTCPeerConnection) {
 export function useWebRtcMeeting(
   meetingId: number | string | null,
   localStream: MediaStream | null,
-  mediaState?: { cameraOn: boolean; micOn: boolean },
+  mediaState?: { cameraOn: boolean; micOn: boolean; screenSharing?: boolean },
   localUser?: { userId?: number; name?: string; email?: string }
 ) {
   const [remotes, setRemotes] = useState<RemoteCallPeer[]>([]);
   const [callError, setCallError] = useState<string | null>(null);
+  const [signalReady, setSignalReady] = useState(false);
+  const meetingEventHandlersRef = useRef(
+    new Map<string, Set<(payload: unknown) => void>>()
+  );
   const socketRef = useRef<Socket | null>(null);
   const peersRef = useRef(new Map<string, RTCPeerConnection>());
   const streamRef = useRef<MediaStream | null>(localStream);
   const iceServersRef = useRef<RTCIceServer[]>([]);
   const makingOfferRef = useRef(new Map<string, boolean>());
-  const mediaStateRef = useRef({ cameraOn: false, micOn: false });
+  const mediaStateRef = useRef({
+    cameraOn: false,
+    micOn: false,
+    screenSharing: false,
+  });
   const pendingPeersRef = useRef<SignalPeer[]>([]);
   const rosterPollRef = useRef<number | null>(null);
 
@@ -153,6 +165,7 @@ export function useWebRtcMeeting(
   mediaStateRef.current = {
     cameraOn: mediaState?.cameraOn === true,
     micOn: mediaState?.micOn === true,
+    screenSharing: mediaState?.screenSharing === true,
   };
 
   const removePeer = useCallback((socketId: string) => {
@@ -329,6 +342,10 @@ export function useWebRtcMeeting(
             : previous?.cameraOn === true,
         micOn:
           typeof normalized.micOn === "boolean" ? normalized.micOn : previous?.micOn === true,
+        screenSharing:
+          typeof normalized.screenSharing === "boolean"
+            ? normalized.screenSharing
+            : previous?.screenSharing === true,
       };
       if (isSelfPeer(next, socketRef.current?.id, localUserIdRef.current)) {
         return withoutSelf;
@@ -471,8 +488,16 @@ export function useWebRtcMeeting(
               email: peer.email || (index >= 0 ? current[index].email : "") || "",
               profileImage: peer.profileImage ?? (index >= 0 ? current[index].profileImage : null),
               stream: new MediaStream(tracks),
-              cameraOn: index >= 0 ? current[index].cameraOn : false,
+              cameraOn:
+                event.track.kind === "video"
+                  ? event.track.readyState === "live" && !event.track.muted
+                  : index >= 0
+                    ? current[index].cameraOn
+                    : false,
               micOn: index >= 0 ? current[index].micOn : false,
+              screenSharing:
+                peer.screenSharing ??
+                (index >= 0 ? current[index].screenSharing : false),
             };
             if (index < 0) return [...current, next];
             const copy = [...current];
@@ -505,6 +530,16 @@ export function useWebRtcMeeting(
 
       pc.onnegotiationneeded = () => {
         if (pc.signalingState !== "stable") return;
+        if (
+          !shouldCreateOffer(
+            localUserIdRef.current,
+            socketRef.current?.id,
+            peer.userId,
+            remoteSocketId
+          )
+        ) {
+          return;
+        }
         void negotiate(pc, remoteSocketId);
       };
 
@@ -521,6 +556,54 @@ export function useWebRtcMeeting(
       return pc;
     },
     [attachLocalTracks, negotiate, removePeer, upsertRemote]
+  );
+
+  const emitMeetingEvent = useCallback((event: string, payload: unknown) => {
+    socketRef.current?.emit(event, payload);
+  }, []);
+
+  const sendMeetingChat = useCallback((message: string) => {
+    return new Promise<MeetingChatMessageDto>((resolve, reject) => {
+      const socket = socketRef.current;
+      if (!socket?.connected) {
+        reject(new Error("Chat is not connected."));
+        return;
+      }
+      const timer = window.setTimeout(() => {
+        reject(new Error("Chat send timed out."));
+      }, 15000);
+      socket.emit(
+        "meeting:chat:send",
+        { message },
+        (response?: {
+          ok?: boolean;
+          error?: string;
+          message?: MeetingChatMessageDto;
+        }) => {
+          window.clearTimeout(timer);
+          if (response?.ok && response.message) {
+            resolve(response.message);
+            return;
+          }
+          reject(new Error(response?.error || "Unable to send message."));
+        }
+      );
+    });
+  }, []);
+
+  const onMeetingEvent = useCallback(
+    (event: string, handler: (payload: unknown) => void) => {
+      let bucket = meetingEventHandlersRef.current.get(event);
+      if (!bucket) {
+        bucket = new Set();
+        meetingEventHandlersRef.current.set(event, bucket);
+      }
+      bucket.add(handler);
+      return () => {
+        meetingEventHandlersRef.current.get(event)?.delete(handler);
+      };
+    },
+    []
   );
 
   const leaveCall = useCallback(() => {
@@ -541,6 +624,7 @@ export function useWebRtcMeeting(
     }
     pendingPeersRef.current = [];
     setRemotes([]);
+    setSignalReady(false);
   }, [removePeer]);
 
   const createPeerRef = useRef(createPeer);
@@ -634,6 +718,20 @@ export function useWebRtcMeeting(
         fetchParticipants();
       };
 
+      const dispatchMeetingEvent = (event: string, payload: unknown) => {
+        meetingEventHandlersRef.current.get(event)?.forEach((handler) => handler(payload));
+      };
+      socket.on("transcript:start", (payload) => dispatchMeetingEvent("transcript:start", payload));
+      socket.on("transcript:partial", (payload) =>
+        dispatchMeetingEvent("transcript:partial", payload)
+      );
+      socket.on("transcript:final", (payload) => dispatchMeetingEvent("transcript:final", payload));
+      socket.on("transcript:stop", (payload) => dispatchMeetingEvent("transcript:stop", payload));
+      socket.on("meeting:chat:message", (payload) =>
+        dispatchMeetingEvent("meeting:chat:message", payload)
+      );
+
+      let sawConnect = false;
       socket.on("connect", () => {
         console.log("[LOCAL USER]", {
           id: String(localUserIdRef.current ?? ""),
@@ -655,6 +753,11 @@ export function useWebRtcMeeting(
         });
         socket.emit("media-state", mediaStateRef.current);
         socket.emit("get-participants");
+        setSignalReady(true);
+        if (sawConnect) {
+          dispatchMeetingEvent("signal:reconnect", {});
+        }
+        sawConnect = true;
       });
 
       socket.on("connect_error", (error) => {
@@ -818,17 +921,24 @@ export function useWebRtcMeeting(
           userId,
           cameraOn,
           micOn,
+          screenSharing,
         }: {
           socketId: string;
           userId?: number | string;
           cameraOn: boolean;
           micOn: boolean;
+          screenSharing?: boolean;
         }) => {
           setRemotes((current) =>
             current.map((item) =>
               item.socketId === peerSocketKey(socketId) ||
               (asUserIdString(userId) && asUserIdString(item.userId) === asUserIdString(userId))
-                ? { ...item, cameraOn: cameraOn === true, micOn: micOn === true }
+                ? {
+                    ...item,
+                    cameraOn: cameraOn === true,
+                    micOn: micOn === true,
+                    screenSharing: screenSharing === true,
+                  }
                 : item
             )
           );
@@ -852,11 +962,25 @@ export function useWebRtcMeeting(
 
   useEffect(() => {
     void pushLocalMediaToPeers();
-  }, [localStream, mediaState?.cameraOn, mediaState?.micOn, pushLocalMediaToPeers]);
+  }, [
+    localStream,
+    mediaState?.cameraOn,
+    mediaState?.micOn,
+    mediaState?.screenSharing,
+    pushLocalMediaToPeers,
+  ]);
 
   useEffect(() => {
     socketRef.current?.emit("media-state", mediaStateRef.current);
-  }, [mediaState?.cameraOn, mediaState?.micOn]);
+  }, [mediaState?.cameraOn, mediaState?.micOn, mediaState?.screenSharing]);
 
-  return { remotes, callError, leaveCall };
+  return {
+    remotes,
+    callError,
+    leaveCall,
+    signalReady,
+    emitMeetingEvent,
+    onMeetingEvent,
+    sendMeetingChat,
+  };
 }

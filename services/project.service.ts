@@ -2,8 +2,9 @@ import type { RowDataPacket } from "mysql2";
 
 import { getPool, withTransaction } from "@/lib/db";
 import { HttpError } from "@/lib/http";
-import { asNumber, asString, insertRow, pickCol, type SqlParam, type SqlParams } from "@/lib/schema";
+import { asNumber, asSqlDate, asString, insertRow, pickCol, type SqlParam, type SqlParams } from "@/lib/schema";
 import { isDuplicateError } from "@/lib/api-response";
+import { mapProjectStatusToDb, mapProjectStatusToUi } from "@/lib/project-status";
 import { firstName, NOTIFICATION_TYPES } from "@/lib/notification-types";
 import { createNotification } from "@/services/notification.service";
 import { assertUserExists, getPublicUserById } from "@/services/user.service";
@@ -98,9 +99,17 @@ export async function listProjectsForUser(
   workspaceId?: number
 ): Promise<ProjectRecord[]> {
   const title = await titleCol();
+  const startCol = await pickCol("projects", ["start_date", "startDate"]);
+  const dueCol = await pickCol("projects", ["due_date", "dueDate", "deadline"]);
+  const progressCol = await pickCol("projects", ["progress"]);
+  const extra = [
+    startCol ? `p.\`${startCol}\` AS start_date` : null,
+    dueCol ? `p.\`${dueCol}\` AS due_date` : null,
+    progressCol ? `p.\`${progressCol}\` AS progress` : null,
+  ].filter(Boolean);
   const [rows] = await getPool().execute<RowDataPacket[]>(
     `SELECT DISTINCT p.project_id, p.workspace_id, p.\`${title}\` AS title,
-            p.description, p.status
+            p.description, p.status${extra.length ? `, ${extra.join(", ")}` : ""}
      FROM projects p
      LEFT JOIN project_members pm ON pm.project_id = p.project_id
      LEFT JOIN workspace_members wm ON wm.workspace_id = p.workspace_id
@@ -116,10 +125,10 @@ export async function listProjectsForUser(
       workspace_id: asNumber(row.workspace_id),
       title: asString(row.title),
       description: asString(row.description),
-      status: asString(row.status, "Planning"),
+      status: asString(row.status, "planning"),
       progress: asNumber(row.progress),
-      start_date: row.start_date ? asString(row.start_date) : null,
-      due_date: row.due_date ? asString(row.due_date) : null,
+      start_date: asSqlDate(row.start_date),
+      due_date: asSqlDate(row.due_date),
       members: await listProjectMembers(asNumber(row.project_id)),
     });
   }
@@ -140,10 +149,10 @@ export async function getProjectForUser(
     workspace_id: asNumber(row.workspace_id),
     title: asString(row.title),
     description: asString(row.description),
-    status: asString(row.status, "Planning"),
+    status: asString(row.status, "planning"),
     progress: progressCol ? asNumber(row[progressCol] ?? 0) : 0,
-    start_date: startCol && row[startCol] ? asString(row[startCol]) : null,
-    due_date: dueCol && row[dueCol] ? asString(row[dueCol]) : null,
+    start_date: startCol ? asSqlDate(row[startCol]) : null,
+    due_date: dueCol ? asSqlDate(row[dueCol]) : null,
     members: await listProjectMembers(projectId),
   };
 }
@@ -178,9 +187,9 @@ export async function createProject(
         workspace_id: input.workspace_id,
         [title]: input.title,
         description: input.description,
-        status: input.status ?? "Planning",
-        start_date: input.start_date ?? null,
-        due_date: input.due_date ?? null,
+        status: mapProjectStatusToDb(input.status) ?? "planning",
+        start_date: asSqlDate(input.start_date),
+        due_date: asSqlDate(input.due_date),
         created_by: userId,
       },
       conn
@@ -240,6 +249,7 @@ export async function updateProject(
   patch: Record<string, unknown>
 ): Promise<ProjectRecord> {
   await assertProjectAccess(projectId, userId);
+  const before = await getProjectRow(projectId);
   const title = await titleCol();
   const sets: string[] = [];
   const params: SqlParams = [];
@@ -247,10 +257,30 @@ export async function updateProject(
     sets.push(`\`${title}\` = ?`);
     params.push(patch.title);
   }
-  for (const key of ["description", "status", "progress", "start_date", "due_date"]) {
-    if (patch[key] !== undefined) {
-      sets.push(`\`${key}\` = ?`);
-      params.push(patch[key] as SqlParam);
+  if (typeof patch.description === "string") {
+    sets.push("description = ?");
+    params.push(patch.description);
+  }
+  if (typeof patch.status === "string") {
+    sets.push("status = ?");
+    params.push(mapProjectStatusToDb(patch.status) ?? "planning");
+  }
+  if (typeof patch.progress === "number") {
+    sets.push("progress = ?");
+    params.push(patch.progress);
+  }
+  if (patch.start_date !== undefined) {
+    const startCol = await pickCol("projects", ["start_date", "startDate"]);
+    if (startCol) {
+      sets.push(`\`${startCol}\` = ?`);
+      params.push(asSqlDate(patch.start_date) as SqlParam);
+    }
+  }
+  if (patch.due_date !== undefined) {
+    const dueCol = await pickCol("projects", ["due_date", "dueDate", "deadline"]);
+    if (dueCol) {
+      sets.push(`\`${dueCol}\` = ?`);
+      params.push(asSqlDate(patch.due_date) as SqlParam);
     }
   }
   if (sets.length) {
@@ -260,7 +290,68 @@ export async function updateProject(
       params
     );
   }
-  return getProjectForUser(projectId, userId);
+  const next = await getProjectForUser(projectId, userId);
+  if (sets.length) {
+    try {
+      await notifyProjectUpdated(userId, before, next);
+    } catch (error) {
+      console.error("[updateProject] notify failed", error);
+    }
+  }
+  return next;
+}
+
+async function notifyProjectUpdated(
+  actorUserId: number,
+  before: RowDataPacket,
+  next: ProjectRecord
+) {
+  const statusChanged =
+    mapProjectStatusToDb(asString(before.status)) !==
+    mapProjectStatusToDb(next.status);
+  const dueChanged = (asSqlDate(before.due_date) || "") !== (next.due_date || "");
+  const titleChanged = asString(before.title) !== next.title;
+  const descriptionChanged = asString(before.description) !== next.description;
+  if (!statusChanged && !dueChanged && !titleChanged && !descriptionChanged) {
+    return;
+  }
+
+  const recipientIds = [
+    ...new Set(
+      next.members
+        .map((member) => member.user_id)
+        .filter((id) => id > 0 && id !== actorUserId)
+    ),
+  ];
+  if (recipientIds.length === 0) return;
+
+  const actor = await getPublicUserById(actorUserId);
+  const workspace = await (
+    await import("@/services/workspace.service")
+  ).getWorkspaceById(next.workspace_id);
+  const actorName = firstName(actor.full_name);
+  let title = `${actorName} updated project ${next.title}`;
+  if (statusChanged && !dueChanged && !titleChanged) {
+    title = `${actorName} changed the status of ${next.title} to ${mapProjectStatusToUi(next.status)}`;
+  } else if (dueChanged && !statusChanged && !titleChanged) {
+    title = `${actorName} changed the due date of ${next.title}`;
+  }
+  const message = [workspace.name, next.due_date ? `Due ${next.due_date}` : ""]
+    .filter(Boolean)
+    .join(" · ");
+
+  for (const userId of recipientIds) {
+    await createNotification({
+      userId,
+      actorUserId,
+      type: NOTIFICATION_TYPES.projectUpdated,
+      title,
+      message,
+      workspaceId: next.workspace_id,
+      projectId: next.project_id,
+      link: `/projects/${next.project_id}`,
+    });
+  }
 }
 
 export async function deleteProject(projectId: number, userId: number) {

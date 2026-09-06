@@ -1,6 +1,7 @@
 "use client";
 
-import { CheckCircle2, Circle, Clock3 } from "lucide-react";
+import { CheckCircle2, Circle, Clock3, Plus } from "lucide-react";
+import { taskStatusSolidClass } from "@/lib/task-status";
 import type { Project } from "@/app/types";
 
 type RecentTasksProps = {
@@ -20,7 +21,12 @@ export default function RecentTasks({
         <h2 className="text-2xl font-semibold">Recent Tasks</h2>
         <div className="flex gap-4">
           {onAdd && (
-            <button type="button" onClick={onAdd} className="text-blue-600 hover:text-blue-700">
+            <button
+              type="button"
+              onClick={onAdd}
+              className="inline-flex items-center gap-1.5 rounded-full border border-blue-600 px-3.5 py-1.5 text-sm font-semibold text-blue-600 transition hover:bg-blue-50"
+            >
+              <Plus size={16} strokeWidth={2.5} />
               Add Task
             </button>
           )}
@@ -59,15 +65,11 @@ export default function RecentTasks({
               </div>
             </div>
             <span
-              className={`rounded-full px-3 py-1 text-sm font-medium ${
-                task.status === "Completed"
-                  ? "bg-green-100 text-green-600"
-                  : task.status === "In Progress"
-                    ? "bg-blue-100 text-blue-600"
-                    : "bg-gray-100 text-gray-600"
-              }`}
+              className={`rounded-full px-3 py-1 text-sm font-medium ${taskStatusSolidClass(
+                task.status
+              )}`}
             >
-              {task.status}
+              {task.status === "Completed" ? "Done" : task.status}
             </span>
           </div>
         ))}
