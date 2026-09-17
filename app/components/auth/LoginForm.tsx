@@ -10,6 +10,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/app/context/AuthContext";
 import { isValidEmail } from "@/app/lib/auth";
 import { useToast } from "@/app/components/ui/Toast";
+import { postLoginPath } from "@/lib/home-path";
 
 export default function LoginForm() {
   const router = useRouter();
@@ -46,12 +47,13 @@ export default function LoginForm() {
     setSubmitting(true);
     const result = await login(email.trim().toLowerCase(), password, remember);
     setSubmitting(false);
-    if (result) {
-      setError(result);
+    if (result.error || !result.user) {
+      setError(result.error || "Invalid email or password");
       return;
     }
     showToast("Signed in successfully");
-    router.push("/dashboard");
+    const next = new URLSearchParams(window.location.search).get("next");
+    router.push(postLoginPath(result.user.role, next));
   };
 
   return (

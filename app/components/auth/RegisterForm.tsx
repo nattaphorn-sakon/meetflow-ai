@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Eye, EyeOff, Check } from "lucide-react";
 import Link from "next/link";
 import Image from "next/image";
@@ -9,6 +9,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/app/context/AuthContext";
 import { isValidEmail } from "@/app/lib/auth";
 import { useToast } from "@/app/components/ui/Toast";
+import { apiRequest } from "@/app/lib/api-client";
 
 export default function RegisterForm() {
   const router = useRouter();
@@ -23,14 +24,36 @@ export default function RegisterForm() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [allowRegistration, setAllowRegistration] = useState(true);
+  const [passwordMinLength, setPasswordMinLength] = useState(8);
 
-  const hasLength = password.length >= 8;
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const result = await apiRequest<{
+        allowRegistration: boolean;
+        passwordMinLength: number;
+      }>("/api/system");
+      if (cancelled || !result.ok || !result.data) return;
+      setAllowRegistration(result.data.allowRegistration);
+      setPasswordMinLength(result.data.passwordMinLength);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const hasLength = password.length >= passwordMinLength;
   const hasUppercase = /[A-Z]/.test(password);
   const hasNumberOrSymbol = /[0-9!@#$%^&*(),.?":{}|<>]/.test(password);
   const passwordsMatch = password !== "" && password === confirmPassword;
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (!allowRegistration) {
+      setError("New registrations are currently disabled.");
+      return;
+    }
     if (!firstName.trim() || !lastName.trim()) {
       setError("First name and last name are required.");
       return;
@@ -155,7 +178,7 @@ export default function RegisterForm() {
 
         <div className="mt-8 grid grid-cols-2 gap-x-8 gap-y-4 text-[15px]">
           {[
-            { ok: hasLength, label: "8+ characters" },
+            { ok: hasLength, label: `${passwordMinLength}+ characters` },
             { ok: hasUppercase, label: "Uppercase letter" },
             { ok: hasNumberOrSymbol, label: "Number or symbol" },
             { ok: passwordsMatch, label: "Passwords match" },
@@ -178,11 +201,16 @@ export default function RegisterForm() {
           ))}
         </div>
 
+        {!allowRegistration && (
+          <p className="mt-4 text-sm font-medium text-red-600">
+            New registrations are currently disabled.
+          </p>
+        )}
         {error && <p className="mt-4 text-sm font-medium text-red-600">{error}</p>}
 
         <button
           type="submit"
-          disabled={submitting}
+          disabled={submitting || !allowRegistration}
           className="mt-8 h-14 w-full rounded-full bg-[#3B5BFF] text-xl font-semibold text-white disabled:opacity-60"
         >
           {submitting ? "Creating account..." : "Create account"}

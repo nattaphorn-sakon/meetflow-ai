@@ -13,7 +13,7 @@ export const registerSchema = z
     firstName: z.string().optional(),
     lastName: z.string().optional(),
     email: emailSchema,
-    password: z.string().min(8, "Password must be at least 8 characters."),
+    password: z.string().min(1, "Password is required."),
   })
   .transform((value) => {
     const fromParts = `${value.firstName ?? ""} ${value.lastName ?? ""}`.trim();
@@ -240,6 +240,11 @@ export const profilePatchSchema = z.object({
   jobTitle: z.string().optional().nullable(),
   timezone: z.string().optional().nullable(),
   profile_image: z.string().nullable().optional(),
+});
+
+export const changePasswordSchema = z.object({
+  current_password: z.string().min(1, "Current password is required."),
+  new_password: z.string().min(1, "New password is required."),
 });
 
 export const summarySchema = z.object({

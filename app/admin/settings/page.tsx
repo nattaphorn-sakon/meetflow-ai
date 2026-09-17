@@ -1,31 +1,93 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { SlidersHorizontal, Shield, Bot, Bell } from 'lucide-react';
 import { useToast } from '@/app/components/ui/Toast';
+import { apiRequest } from '@/app/lib/api-client';
+
+type AdminSettings = {
+  allowRegistration: boolean;
+  maintenanceMode: boolean;
+  sessionTimeoutHours: number;
+  require2FA: boolean;
+  passwordMinLength: number;
+  maxLoginAttempts: number;
+  aiSummaryProcessing: boolean;
+  speechToTextEngine: string;
+  maxMeetingAudioMinutes: number;
+  emailNotifications: boolean;
+  systemHealthAlerts: boolean;
+};
 
 export default function AdminSettingsPage() {
-  // General System Controls
   const [allowRegistration, setAllowRegistration] = useState(true);
   const [maintenanceMode, setMaintenanceMode] = useState(false);
   const [sessionTimeout, setSessionTimeout] = useState('24');
-
-  // Security Policies
   const [require2FA, setRequire2FA] = useState(false);
   const [passwordMinLength, setPasswordMinLength] = useState('8');
   const [maxLoginAttempts, setMaxLoginAttempts] = useState('5');
-
-  // AI & Speech-to-Text Config
   const [aiSummaryProcessing, setAiSummaryProcessing] = useState(true);
-  const [selectedAiModel, setSelectedAiModel] = useState('whisper-v3-turbo');
+  const [selectedAiModel, setSelectedAiModel] = useState('gemini-3.6-flash');
   const [maxMeetingAudioLength, setMaxMeetingAudioLength] = useState('120');
-
-  // Notification Gateway
   const [emailNotifications, setEmailNotifications] = useState(true);
   const [systemAlerts, setSystemAlerts] = useState(true);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
 
   const { showToast } = useToast();
-  const handleSaveChanges = () => {
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const result = await apiRequest<AdminSettings>('/api/admin/settings');
+      if (cancelled) return;
+      if (!result.ok || !result.data) {
+        showToast(result.message || 'Unable to load settings', 'error');
+        setLoading(false);
+        return;
+      }
+      const settings = result.data;
+      setAllowRegistration(settings.allowRegistration);
+      setMaintenanceMode(settings.maintenanceMode);
+      setSessionTimeout(String(settings.sessionTimeoutHours));
+      setRequire2FA(settings.require2FA);
+      setPasswordMinLength(String(settings.passwordMinLength));
+      setMaxLoginAttempts(String(settings.maxLoginAttempts));
+      setAiSummaryProcessing(settings.aiSummaryProcessing);
+      setSelectedAiModel(settings.speechToTextEngine);
+      setMaxMeetingAudioLength(String(settings.maxMeetingAudioMinutes));
+      setEmailNotifications(settings.emailNotifications);
+      setSystemAlerts(settings.systemHealthAlerts);
+      setLoading(false);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [showToast]);
+
+  const handleSaveChanges = async () => {
+    setSaving(true);
+    const result = await apiRequest<AdminSettings>('/api/admin/settings', {
+      method: 'PUT',
+      body: JSON.stringify({
+        allowRegistration,
+        maintenanceMode,
+        sessionTimeoutHours: Number(sessionTimeout),
+        require2FA,
+        passwordMinLength: Number(passwordMinLength),
+        maxLoginAttempts: Number(maxLoginAttempts),
+        aiSummaryProcessing,
+        speechToTextEngine: selectedAiModel,
+        maxMeetingAudioMinutes: Number(maxMeetingAudioLength),
+        emailNotifications,
+        systemHealthAlerts: systemAlerts,
+      }),
+    });
+    setSaving(false);
+    if (!result.ok) {
+      showToast(result.message || 'Unable to save settings', 'error');
+      return;
+    }
     showToast('Settings updated successfully!');
   };
 
@@ -210,6 +272,7 @@ export default function AdminSettingsPage() {
               onChange={(e) => setSelectedAiModel(e.target.value)}
               className="px-3 py-1.5 border border-gray-200 rounded-lg text-sm text-gray-700 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
+              <option value="gemini-3.6-flash">Gemini 3.6 Flash</option>
               <option value="whisper-v3-turbo">Whisper v3 Turbo (Fast)</option>
               <option value="whisper-large">Whisper Large (High Accuracy)</option>
               <option value="gemini-audio">Gemini Audio Engine</option>
@@ -285,10 +348,11 @@ export default function AdminSettingsPage() {
       {/* Save Button Bar */}
       <div className="flex justify-end pt-4">
         <button
-          onClick={handleSaveChanges}
-          className="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm rounded-xl transition-all shadow-sm"
+          onClick={() => void handleSaveChanges()}
+          disabled={loading || saving}
+          className="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm rounded-xl transition-all shadow-sm disabled:opacity-60"
         >
-          Save All Changes
+          {saving ? 'Saving...' : 'Save All Changes'}
         </button>
       </div>
     </div>

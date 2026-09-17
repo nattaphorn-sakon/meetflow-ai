@@ -22,7 +22,7 @@ export default function BackButton({ label }: BackButtonProps) {
   const handleBack = () => {
     const previous = getPreviousAppPath();
     if (!previous) {
-      router.push("/dashboard");
+      router.push(pathname.startsWith("/admin") ? "/admin" : "/dashboard");
       return;
     }
     if (canSafelyUseHistoryBack()) {

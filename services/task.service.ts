@@ -33,6 +33,7 @@ export type TaskRecord = {
   assignee_name: string | null;
   assignee_image: string | null;
   due_date: string | null;
+  created_at: string | null;
 };
 
 function mapStatusToUi(status: string): string {
@@ -114,6 +115,7 @@ function mapTask(row: RowDataPacket): TaskRecord {
     assignee_name: row.assignee_name ? asString(row.assignee_name) : null,
     assignee_image: row.assignee_image ? asString(row.assignee_image) : null,
     due_date: asSqlDate(row.due_date),
+    created_at: row.created_at ? asString(row.created_at) : null,
   };
 }
 

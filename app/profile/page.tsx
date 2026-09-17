@@ -24,6 +24,10 @@ export default function ProfilePage() {
   const [error, setError] = useState("");
   const [photoMenuOpen, setPhotoMenuOpen] = useState(false);
   const [removePhotoOpen, setRemovePhotoOpen] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [passwordError, setPasswordError] = useState("");
+  const [passwordSaving, setPasswordSaving] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const photoMenuRef = useRef<HTMLDivElement>(null);
 
@@ -333,21 +337,66 @@ export default function ProfilePage() {
 
       {/* TAB CONTENT: PASSWORD */}
       {activeTab === "Password" && (
-        <div className="form-card">
+        <form
+          className="form-card"
+          onSubmit={async (event) => {
+            event.preventDefault();
+            if (passwordSaving) return;
+            if (!currentPassword.trim()) {
+              setPasswordError("Current password is required.");
+              return;
+            }
+            if (!newPassword.trim()) {
+              setPasswordError("New password is required.");
+              return;
+            }
+            setPasswordSaving(true);
+            setPasswordError("");
+            const result = await api.changePassword({
+              current_password: currentPassword,
+              new_password: newPassword,
+            });
+            setPasswordSaving(false);
+            if (!result.ok) {
+              setPasswordError(result.message || "Unable to update password.");
+              return;
+            }
+            setCurrentPassword("");
+            setNewPassword("");
+            showToast("Password updated successfully");
+          }}
+        >
           <div className="form-group">
             <label>Current Password</label>
-            <input type="password" placeholder="••••••••" />
+            <input
+              type="password"
+              placeholder="••••••••"
+              value={currentPassword}
+              onChange={(event) => {
+                setCurrentPassword(event.target.value);
+                setPasswordError("");
+              }}
+            />
           </div>
           <div className="form-group">
             <label>New Password</label>
-            <input type="password" placeholder="••••••••" />
+            <input
+              type="password"
+              placeholder="••••••••"
+              value={newPassword}
+              onChange={(event) => {
+                setNewPassword(event.target.value);
+                setPasswordError("");
+              }}
+            />
           </div>
           <div className="form-actions">
-            <button type="button" className="btn-save" onClick={() => showToast("Password updated in this demo session")}>
-              Update Password
+            {passwordError ? <p className="form-error">{passwordError}</p> : null}
+            <button type="submit" className="btn-save" disabled={passwordSaving}>
+              {passwordSaving ? "Updating..." : "Update Password"}
             </button>
           </div>
-        </div>
+        </form>
       )}
 
       {/* TAB CONTENT: NOTIFICATIONS */}

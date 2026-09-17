@@ -18,6 +18,7 @@ import { useApp } from "@/app/context/AppContext";
 import { useToast } from "@/app/components/ui/Toast";
 import { assigneeCandidates } from "@/app/lib/assignee-options";
 import WorkspaceMemberPicker from "@/app/components/members/WorkspaceMemberPicker";
+import type { ProjectMember } from "@/app/types";
 
 export default function ProjectDetailPage() {
   const params = useParams<{ id: string }>();
@@ -41,6 +42,8 @@ export default function ProjectDetailPage() {
   const [memberOpen, setMemberOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [addingId, setAddingId] = useState<number | null>(null);
+  const [removingUserId, setRemovingUserId] = useState<number | null>(null);
+  const [removeMember, setRemoveMember] = useState<ProjectMember | null>(null);
   const [memberQuery, setMemberQuery] = useState("");
   const [savingProject, setSavingProject] = useState(false);
 
@@ -114,10 +117,8 @@ export default function ProjectDetailPage() {
             <TeamCard
               project={project}
               onAddMember={() => setMemberOpen(true)}
-              onRemoveMember={(name) => {
-                removeProjectMember(project.id, name);
-                showToast("Member removed");
-              }}
+              onRemoveMember={setRemoveMember}
+              removingUserId={removingUserId}
             />
             <UpcomingMeetings
               project={project}
@@ -132,10 +133,8 @@ export default function ProjectDetailPage() {
         <TeamCard
           project={project}
           onAddMember={() => setMemberOpen(true)}
-          onRemoveMember={(name) => {
-            removeProjectMember(project.id, name);
-            showToast("Member removed");
-          }}
+          onRemoveMember={setRemoveMember}
+          removingUserId={removingUserId}
         />
       )}
 
@@ -199,6 +198,9 @@ export default function ProjectDetailPage() {
       />
 
       <Modal isOpen={memberOpen} onClose={() => setMemberOpen(false)} title="Add Member">
+        <p className="mb-4 text-sm text-gray-500">
+          Only members of this workspace can be added to the project.
+        </p>
         <WorkspaceMemberPicker
           members={directory}
           selected={[]}
@@ -233,6 +235,30 @@ export default function ProjectDetailPage() {
           }}
         />
       </Modal>
+
+      <ConfirmDialog
+        isOpen={Boolean(removeMember)}
+        onClose={() => setRemoveMember(null)}
+        confirmLabel="Remove"
+        closeOnConfirm={false}
+        onConfirm={() => {
+          const member = removeMember;
+          if (!member?.userId) return;
+          const userId = member.userId;
+          setRemovingUserId(userId);
+          void removeProjectMember(project.id, userId).then((message) => {
+            setRemovingUserId(null);
+            if (message) {
+              showToast(message, "error");
+              return;
+            }
+            setRemoveMember(null);
+            showToast("Member removed");
+          });
+        }}
+        title="Remove member?"
+        message={`Remove ${removeMember?.name ?? "this member"} from ${project.title}?`}
+      />
 
       <ConfirmDialog
         isOpen={deleteOpen}

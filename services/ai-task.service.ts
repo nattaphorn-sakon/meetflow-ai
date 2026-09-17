@@ -490,6 +490,11 @@ export async function generateMeetingActionItems(
   userId: number,
   sessionDate?: string
 ) {
+  const { getSystemSettings } = await import("@/services/system-settings.service");
+  const settings = await getSystemSettings();
+  if (!settings.aiSummaryProcessing) {
+    throw new HttpError(403, "AI summary processing is disabled.");
+  }
   await ensureMeetingActionItemsTable();
   await assertMeetingParticipantOrOrganizer(meetingId, userId);
   const dateFilter = /^\d{4}-\d{2}-\d{2}$/.test(sessionDate ?? "")

@@ -6,6 +6,33 @@ import { findUserByEmail, type SessionUser } from "@/lib/auth-server";
 import { inspectPasswordFormat, verifyPassword } from "@/lib/password";
 import { normalizeEmail } from "@/lib/email";
 import { createUser } from "@/services/user.service";
+import { getSystemSettings } from "@/services/system-settings.service";
+
+type LoginAttempt = { count: number; lockedUntil: number | null };
+const loginAttempts = new Map<string, LoginAttempt>();
+
+function assertNotLocked(email: string) {
+  const row = loginAttempts.get(email);
+  if (row?.lockedUntil && row.lockedUntil > Date.now()) {
+    throw loginError(
+      429,
+      "PASSWORD_MISMATCH",
+      "Too many login attempts. Try again later."
+    );
+  }
+  if (row?.lockedUntil && row.lockedUntil <= Date.now()) {
+    loginAttempts.delete(email);
+  }
+}
+
+function recordFailedLogin(email: string, maxAttempts: number) {
+  const row = loginAttempts.get(email) ?? { count: 0, lockedUntil: null };
+  row.count += 1;
+  if (row.count >= maxAttempts) {
+    row.lockedUntil = Date.now() + 15 * 60 * 1000;
+  }
+  loginAttempts.set(email, row);
+}
 
 export type AuthErrorCode =
   | "USER_NOT_FOUND"
@@ -53,6 +80,17 @@ export async function authenticateUser(input: {
   password: string;
 }): Promise<SessionUser & { password_hash: string }> {
   await logDatabaseTarget();
+  let settings;
+  try {
+    settings = await getSystemSettings();
+  } catch (error) {
+    console.error("[AUTH] system settings lookup failed");
+    console.error(error);
+    throw loginError(500, "DATABASE_ERROR", "Unable to connect to server");
+  }
+  const email = normalizeEmail(input.email);
+  assertNotLocked(email);
+
   let user: (SessionUser & { password_hash: string }) | null = null;
   try {
     user = await findUserByEmail(input.email);
@@ -64,6 +102,7 @@ export async function authenticateUser(input: {
 
   console.log("[AUTH] email found:", Boolean(user));
   if (!user) {
+    recordFailedLogin(email, settings.maxLoginAttempts);
     throw loginError(401, "USER_NOT_FOUND");
   }
 
@@ -85,7 +124,16 @@ export async function authenticateUser(input: {
 
   console.log("[AUTH] password match:", matches);
   if (!matches) {
+    recordFailedLogin(email, settings.maxLoginAttempts);
     throw loginError(401, "PASSWORD_MISMATCH");
+  }
+
+  loginAttempts.delete(email);
+  if (
+    settings.maintenanceMode &&
+    user.role.trim().toLowerCase() !== "admin"
+  ) {
+    throw loginError(403, "ACCOUNT_DISABLED", "The system is under maintenance");
   }
   return user;
 }

@@ -9,7 +9,6 @@ import { firstName, NOTIFICATION_TYPES } from "@/lib/notification-types";
 import { createNotification } from "@/services/notification.service";
 import { assertUserExists, getPublicUserById } from "@/services/user.service";
 import {
-  assertCanManageWorkspace,
   assertWorkspaceAccess,
   isWorkspaceMember,
 } from "@/services/workspace.service";
@@ -361,19 +360,21 @@ export async function deleteProject(projectId: number, userId: number) {
   ]);
 }
 
+function isProjectOwnerRole(role: string) {
+  return role.trim().toLowerCase() === "owner";
+}
+
 export async function addProjectMember(
   projectId: number,
   currentUserId: number,
   memberUserId: number
 ): Promise<ProjectMemberRecord> {
   const row = await getProjectRow(projectId);
-  await assertCanManageWorkspace(asNumber(row.workspace_id), currentUserId);
+  const workspaceId = asNumber(row.workspace_id);
+  await assertProjectAccess(projectId, currentUserId);
   await assertUserExists(memberUserId);
-  if (!(await isWorkspaceMember(asNumber(row.workspace_id), memberUserId))) {
+  if (!(await isWorkspaceMember(workspaceId, memberUserId))) {
     throw new HttpError(400, "User is not a member of this workspace");
-  }
-  if (memberUserId === currentUserId) {
-    throw new HttpError(409, "You are already a member");
   }
   const [existing] = await getPool().execute<RowDataPacket[]>(
     `SELECT user_id FROM project_members WHERE project_id = ? AND user_id = ? LIMIT 1`,
@@ -420,7 +421,18 @@ export async function removeProjectMember(
   memberUserId: number
 ) {
   const row = await getProjectRow(projectId);
-  await assertCanManageWorkspace(asNumber(row.workspace_id), currentUserId);
+  await assertProjectAccess(projectId, currentUserId);
+  const members = await listProjectMembers(projectId);
+  const target = members.find((member) => member.user_id === memberUserId);
+  if (!target) {
+    throw new HttpError(404, "Member not found");
+  }
+  const ownerCount = members.filter((member) =>
+    isProjectOwnerRole(member.project_role)
+  ).length;
+  if (isProjectOwnerRole(target.project_role) && ownerCount <= 1) {
+    throw new HttpError(400, "Cannot remove the project owner");
+  }
   await getPool().execute(
     `DELETE FROM project_members WHERE project_id = ? AND user_id = ?`,
     [projectId, memberUserId]

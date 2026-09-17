@@ -5,6 +5,7 @@ import type { RowDataPacket } from "mysql2";
 import { getPool } from "@/lib/db";
 import { ensureUsersProfileColumns } from "@/lib/schema";
 import { normalizeEmail } from "@/lib/email";
+import { ensureDefaultAdmin } from "@/lib/seed-admin";
 
 export const AUTH_COOKIE = "meetflow_token";
 
@@ -36,8 +37,10 @@ function jwtSecret(): string {
 
 export function signAuthToken(
   user: Pick<SessionUser, "user_id" | "email" | "full_name" | "role">,
-  remember: boolean
+  remember: boolean,
+  sessionHours = 12
 ): string {
+  const hours = Number.isFinite(sessionHours) && sessionHours > 0 ? sessionHours : 12;
   return jwt.sign(
     {
       user_id: user.user_id,
@@ -46,7 +49,7 @@ export function signAuthToken(
       role: user.role,
     } satisfies TokenPayload,
     jwtSecret(),
-    { expiresIn: remember ? "30d" : "12h" }
+    { expiresIn: remember ? "30d" : `${Math.round(hours)}h` }
   );
 }
 
@@ -105,6 +108,11 @@ export async function findUserByEmail(rawEmail: string): Promise<
   | null
 > {
   await ensureUsersProfileColumns();
+  try {
+    await ensureDefaultAdmin();
+  } catch (error) {
+    console.error("[AUTH] default admin seed failed", error);
+  }
   const email = normalizeEmail(rawEmail);
   const [rows] = await getPool().execute<RowDataPacket[]>(
     `SELECT user_id, full_name, email, password_hash, profile_image, job_title, timezone, role, status

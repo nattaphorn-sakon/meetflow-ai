@@ -111,7 +111,10 @@ type AppContextValue = {
     projectId: number,
     member: ProjectMember
   ) => Promise<string | null>;
-  removeProjectMember: (projectId: number, name: string) => Promise<void>;
+  removeProjectMember: (
+    projectId: number,
+    userId: number
+  ) => Promise<string | null>;
   createTask: (input: CreateTaskInput) => Promise<Task>;
   updateTask: (id: number, patch: Partial<Task>) => Promise<void>;
   deleteTask: (id: number) => Promise<void>;
@@ -242,6 +245,7 @@ function mapTask(row: TaskDto, projectTitle: string): Task {
     priority,
     due: formatDueLabel(row.due_date ?? ""),
     dueDate: isoDateOnly(row.due_date),
+    createdAt: row.created_at ?? null,
     status,
     tag: projectTitle,
     tagColor: "bg-blue-50 text-blue-600",
@@ -829,14 +833,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   );
 
   const removeProjectMember = useCallback(
-    async (projectId: number, name: string) => {
-      const project = projects.find((item) => item.id === projectId);
-      const member = project?.members.find((item) => item.name === name);
-      if (!member?.userId) return;
-      await api.removeProjectMember(projectId, member.userId);
+    async (projectId: number, userId: number) => {
+      if (!userId) return "User not found";
+      const result = await api.removeProjectMember(projectId, userId);
+      if (!result.ok) return result.message || "Unable to remove member.";
       await refresh();
+      return null;
     },
-    [projects, refresh]
+    [refresh]
   );
 
   const createTask = useCallback(

@@ -549,7 +549,8 @@ INSERT INTO `users` (`user_id`, `full_name`, `email`, `password_hash`, `profile_
 (1, 'ณัฏฐพร สาคร', 'b6740443@g.sut.ac.th', '$2b$10$GV3lUi0It0/lB0XgrGcepeNEHtPI.V0Ny/Dq7FxkayKZ9dJ9hRKbq', '/uploads/profiles/user-1-1788260419043.jpg', '', 'Asia/Bangkok', 'user', 'active', '2026-09-01 10:02:29', '2026-09-01 11:00:28'),
 (2, 'Weekly Empty', 'weekly.empty.1788260891183@example.com', '$2b$10$GbGHw.LMEJ/TMUJljZIQmOc3G0F6NUV5spdQfhj0U7aHXYuGqRCiS', NULL, NULL, 'Asia/Bangkok', 'user', 'active', '2026-09-01 11:08:14', '2026-09-01 11:08:14'),
 (3, 'พลอน ยินดีรัมย์', 'zntwoz@gmail.com', '$2b$10$rZ2T./thDb8oH5bLgltxrOHNNMyr3lwnFFcJJwWZzd23RQPzMm2/G', NULL, NULL, 'Asia/Bangkok', 'user', 'active', '2026-09-01 14:04:29', '2026-09-01 14:04:29'),
-(4, 'เปรม น่ารัก', 'b6702359@g.sut.ac.th', '$2b$10$LqubQZ/osgl8tcJrLdc9.ONjyo3lV/7ZN3MhPj4hHi2JfmXY3yY/S', NULL, NULL, 'Asia/Bangkok', 'user', 'active', '2026-09-04 15:00:20', '2026-09-04 15:00:20');
+(4, 'เปรม น่ารัก', 'b6702359@g.sut.ac.th', '$2b$10$LqubQZ/osgl8tcJrLdc9.ONjyo3lV/7ZN3MhPj4hHi2JfmXY3yY/S', NULL, NULL, 'Asia/Bangkok', 'user', 'active', '2026-09-04 15:00:20', '2026-09-04 15:00:20'),
+(5, 'MeetFlow Admin', 'admin@meetflow.ai', '$2b$10$9GT2DOVnsnVB8fxETYrbC.v55ev4f0364vQaU1ZoClJp/jEMoUkUO', NULL, NULL, 'Asia/Bangkok', 'admin', 'active', '2026-09-06 10:49:00', '2026-09-06 10:49:00');
 
 -- --------------------------------------------------------
 
@@ -921,7 +922,7 @@ ALTER TABLE `task_comments`
 -- AUTO_INCREMENT for table `users`
 --
 ALTER TABLE `users`
-  MODIFY `user_id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=5;
+  MODIFY `user_id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=6;
 
 --
 -- AUTO_INCREMENT for table `workspaces`

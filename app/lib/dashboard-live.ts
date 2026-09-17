@@ -1,7 +1,11 @@
 import type { DashboardDto } from "@/app/lib/api";
 import { isoDateOnly } from "@/app/lib/ids";
 import { meetingUiStatusFromRaw } from "@/app/lib/meeting-status";
-import { todayKeyInTimeZone, weekDaysInTimeZone } from "@/app/lib/time";
+import {
+  dateKeyInTimeZone,
+  todayKeyInTimeZone,
+  weekDaysInTimeZone,
+} from "@/app/lib/time";
 import type { Meeting, NotificationItem, Project, Task } from "@/app/types";
 
 type LiveDashboardInput = {
@@ -15,6 +19,15 @@ type LiveDashboardInput = {
 
 function dateOnly(value?: string | null): string {
   return isoDateOnly(value) || (value || "").slice(0, 10);
+}
+
+function activityDate(value?: string | null, timeZone = "Asia/Bangkok"): string {
+  const raw = String(value ?? "").trim();
+  if (!raw || raw === "TBD") return "";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+  const iso = isoDateOnly(raw);
+  if (iso && !raw.includes("T") && raw.length <= 10) return iso;
+  return dateKeyInTimeZone(raw, timeZone) || iso;
 }
 
 export function buildLiveDashboard({
@@ -38,8 +51,14 @@ export function buildLiveDashboard({
     meetingsByDay.set(key, (meetingsByDay.get(key) ?? 0) + 1);
   }
   for (const task of tasks) {
-    const key = dateOnly(task.dueDate);
-    if (!weekDates.has(key)) continue;
+    const dueKey = activityDate(task.dueDate, timeZone);
+    const createdKey = activityDate(task.createdAt, timeZone);
+    const key = weekDates.has(dueKey)
+      ? dueKey
+      : weekDates.has(createdKey)
+        ? createdKey
+        : "";
+    if (!key) continue;
     tasksByDay.set(key, (tasksByDay.get(key) ?? 0) + 1);
   }
 

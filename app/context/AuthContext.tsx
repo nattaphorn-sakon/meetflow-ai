@@ -30,7 +30,7 @@ type AuthContextValue = {
     email: string,
     password: string,
     remember: boolean
-  ) => Promise<string | null>;
+  ) => Promise<{ error: string | null; user: AuthUser | null }>;
   register: (input: {
     firstName: string;
     lastName: string;
@@ -75,7 +75,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       email: string,
       password: string,
       remember: boolean
-    ): Promise<string | null> => {
+    ): Promise<{ error: string | null; user: AuthUser | null }> => {
       const result = await apiRequest<ClientUser>("/api/auth/login", {
         method: "POST",
         body: JSON.stringify({ email, password, remember }),
@@ -83,14 +83,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!result.ok || !result.data) {
         const message = result.message || "Invalid email or password";
         if (process.env.NODE_ENV !== "production" && result.code) {
-          return `${message} (${result.code})`;
+          return {
+            error: `${message} (${result.code})`,
+            user: null,
+          };
         }
-        return message;
+        return { error: message, user: null };
       }
       const next = withUserProfile(toAuthUser(result.data));
       persistAuthUser(next, remember);
       setUser(next);
-      return null;
+      return { error: null, user: next };
     },
     []
   );

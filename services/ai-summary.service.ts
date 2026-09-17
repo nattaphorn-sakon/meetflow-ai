@@ -500,6 +500,11 @@ export async function generateMeetingAiSummary(
   userId: number,
   sessionDate?: string
 ) {
+  const { getSystemSettings } = await import("@/services/system-settings.service");
+  const settings = await getSystemSettings();
+  if (!settings.aiSummaryProcessing) {
+    throw new HttpError(403, "AI summary processing is disabled.");
+  }
   await ensureMeetingSummariesTable();
   await assertMeetingParticipantOrOrganizer(meetingId, userId);
   const dateFilter = normalizedSessionDate(sessionDate);

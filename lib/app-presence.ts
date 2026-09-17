@@ -76,3 +76,18 @@ export function getUserPresence(userId: number) {
     };
   });
 }
+
+export function getUsersPresence(userIds: number[]) {
+  return withStore((store) => {
+    const now = Date.now();
+    const map = new Map<number, { online: boolean; lastSeenAt: string | null }>();
+    for (const userId of userIds) {
+      const seen = Number(store[String(userId)] || 0);
+      map.set(userId, {
+        online: seen > 0 && now - seen <= STALE_MS,
+        lastSeenAt: seen > 0 ? new Date(seen).toISOString() : null,
+      });
+    }
+    return map;
+  });
+}

@@ -1,43 +1,90 @@
-'use client';
+"use client";
 
-import React, { useState } from 'react';
-import { Search, Ban, UserCheck, AlertTriangle, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Search, Ban, UserCheck, AlertTriangle, X } from "lucide-react";
 
-const initialUsers = [
-  { id: '1', name: 'Sarah Johnson', email: 'sarah@acme.com', role: 'Owner', joined: 'Jan 5, 2026', meetings: 42, status: 'Active', avatar: 'SJ', color: 'bg-blue-600' },
-  { id: '2', name: 'Mike Chen', email: 'mike@acme.com', role: 'Admin', joined: 'Jan 12, 2026', meetings: 28, status: 'Active', avatar: 'MC', color: 'bg-purple-600' },
-  { id: '3', name: 'Alex Rivera', email: 'alex@acme.com', role: 'User', joined: 'Feb 1, 2026', meetings: 14, status: 'Banned', avatar: 'AR', color: 'bg-red-600' },
-  { id: '4', name: 'Emily Davis', email: 'emily@acme.com', role: 'User', joined: 'Feb 15, 2026', meetings: 9, status: 'Active', avatar: 'ED', color: 'bg-emerald-600' },
-  { id: '5', name: 'David Kim', email: 'david@acme.com', role: 'User', joined: 'Mar 3, 2026', meetings: 3, status: 'Active', avatar: 'DK', color: 'bg-amber-600' },
-];
+import UserAvatar from "@/app/components/ui/UserAvatar";
+import { useToast } from "@/app/components/ui/Toast";
+import { apiRequest } from "@/app/lib/api-client";
+import {
+  adminActivityStatus,
+  formatJoinedDate,
+  roleBadgeClass,
+  type AdminUser,
+} from "@/app/lib/admin";
 
 export default function UserManagementPage() {
-  const [users, setUsers] = useState(initialUsers);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'All' | 'Active' | 'Banned'>('All');
-  const [selectedUser, setSelectedUser] = useState<(typeof initialUsers)[number] | null>(null);
+  const { showToast } = useToast();
+  const [users, setUsers] = useState<AdminUser[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [searchTerm, setSearchTerm] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"All" | "Online" | "Offline" | "Banned">("All");
+  const [selectedUser, setSelectedUser] = useState<AdminUser | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
 
-  const filteredUsers = users.filter(
-    (user) =>
-      (statusFilter === 'All' || user.status === statusFilter) &&
-      (user.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        user.email.toLowerCase().includes(searchTerm.toLowerCase()))
+  const load = useCallback(async () => {
+    const result = await apiRequest<{ users: AdminUser[] }>("/api/admin/users");
+    if (!result.ok || !result.data) {
+      showToast(result.message || "Unable to load users", "error");
+      setUsers([]);
+      setLoading(false);
+      return;
+    }
+    setUsers(result.data.users);
+    setLoading(false);
+  }, [showToast]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const filteredUsers = useMemo(
+    () =>
+      users.filter((user) => {
+        const activity = adminActivityStatus(user);
+        const statusLabel =
+          activity === "banned" ? "Banned" : activity === "online" ? "Online" : "Offline";
+        const matchesStatus = statusFilter === "All" || statusLabel === statusFilter;
+        const q = searchTerm.toLowerCase();
+        const matchesSearch =
+          user.full_name.toLowerCase().includes(q) ||
+          user.email.toLowerCase().includes(q);
+        return matchesStatus && matchesSearch;
+      }),
+    [users, searchTerm, statusFilter]
   );
 
-  const handleOpenBanModal = (user: (typeof initialUsers)[number]) => {
+  const handleOpenBanModal = (user: AdminUser) => {
     setSelectedUser(user);
     setIsModalOpen(true);
   };
 
-  const handleConfirmAction = () => {
+  const handleConfirmAction = async () => {
     if (!selectedUser) return;
-    setUsers((prevUsers) =>
-      prevUsers.map((u) =>
-        u.id === selectedUser.id
-          ? { ...u, status: u.status === 'Active' ? 'Banned' : 'Active' }
-          : u
+    setSaving(true);
+    const nextStatus = selectedUser.status === "active" ? "inactive" : "active";
+    const result = await apiRequest<AdminUser>(
+      `/api/admin/users/${selectedUser.user_id}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ status: nextStatus }),
+      }
+    );
+    setSaving(false);
+    if (!result.ok || !result.data) {
+      showToast(result.message || "Unable to update user", "error");
+      return;
+    }
+    setUsers((prev) =>
+      prev.map((user) =>
+        user.user_id === result.data?.user_id ? result.data : user
       )
+    );
+    showToast(
+      nextStatus === "inactive"
+        ? `${selectedUser.full_name} has been banned`
+        : `${selectedUser.full_name} has been unbanned`
     );
     setIsModalOpen(false);
     setSelectedUser(null);
@@ -65,11 +112,14 @@ export default function UserManagementPage() {
 
           <select
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as 'All' | 'Active' | 'Banned')}
+            onChange={(e) =>
+              setStatusFilter(e.target.value as "All" | "Online" | "Offline" | "Banned")
+            }
             className="flex items-center gap-2 px-3.5 py-2 bg-white border border-gray-200 rounded-xl text-sm font-medium text-gray-700 hover:bg-gray-50 shadow-sm"
           >
             <option value="All">All statuses</option>
-            <option value="Active">Active</option>
+            <option value="Online">Online</option>
+            <option value="Offline">Offline</option>
             <option value="Banned">Banned</option>
           </select>
         </div>
@@ -88,58 +138,76 @@ export default function UserManagementPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100 text-sm">
-            {filteredUsers.length > 0 ? (
+            {loading ? (
+              <tr>
+                <td colSpan={6} className="py-8 text-center text-gray-400 text-sm">
+                  Loading users...
+                </td>
+              </tr>
+            ) : filteredUsers.length > 0 ? (
               filteredUsers.map((user) => (
-                <tr key={user.id} className="hover:bg-gray-50/50 transition-colors">
-                  <td className="py-4 px-6 flex items-center gap-3">
-                    <div className={`w-10 h-10 rounded-full ${user.color} text-white font-bold flex items-center justify-center text-sm shadow-sm`}>
-                      {user.avatar}
-                    </div>
-                    <div>
-                      <p className="font-semibold text-gray-900">{user.name}</p>
-                      <p className="text-xs text-gray-400">{user.email}</p>
+                <tr key={user.user_id} className="hover:bg-gray-50/50 transition-colors">
+                  <td className="py-4 px-6">
+                    <div className="flex items-center gap-3">
+                      <UserAvatar
+                        userId={user.user_id}
+                        src={user.profile_image}
+                        name={user.full_name}
+                        email={user.email}
+                        profileLink={false}
+                        className="h-10 w-10 rounded-full text-sm font-bold text-white"
+                      />
+                      <div>
+                        <p className="font-semibold text-gray-900">{user.full_name}</p>
+                        <p className="text-xs text-gray-400">{user.email}</p>
+                      </div>
                     </div>
                   </td>
                   <td className="py-4 px-6">
                     <span
-                      className={`px-3 py-1 rounded-full text-xs font-semibold border ${
-                        user.role === 'Owner'
-                          ? 'bg-amber-50 text-amber-600 border-amber-200/60'
-                          : user.role === 'Admin'
-                          ? 'bg-blue-50 text-blue-600 border-blue-200/60'
-                          : 'bg-gray-50 text-gray-600 border-gray-200'
-                      }`}
+                      className={`px-3 py-1 rounded-full text-xs font-semibold border ${roleBadgeClass(user.display_role)}`}
                     >
-                      {user.role}
+                      {user.display_role}
                     </span>
                   </td>
-                  <td className="py-4 px-6 text-gray-500">{user.joined}</td>
+                  <td className="py-4 px-6 text-gray-500">
+                    {formatJoinedDate(user.created_at, true)}
+                  </td>
                   <td className="py-4 px-6 text-gray-500">{user.meetings}</td>
                   <td className="py-4 px-6">
-                    {user.status === 'Active' ? (
-                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200/60">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                        Active
-                      </span>
-                    ) : (
+                    {adminActivityStatus(user) === "banned" ? (
                       <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-rose-600 bg-rose-50 px-2.5 py-1 rounded-full border border-rose-200/60">
                         <span className="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
                         Banned
                       </span>
+                    ) : adminActivityStatus(user) === "online" ? (
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200/60">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                        Online
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-600 bg-gray-50 px-2.5 py-1 rounded-full border border-gray-200">
+                        <span className="w-1.5 h-1.5 rounded-full bg-gray-400"></span>
+                        Offline
+                      </span>
                     )}
                   </td>
                   <td className="py-4 px-6 text-right">
-                    {user.role !== 'Owner' && (
+                    {user.display_role !== "Admin" && (
                       <button
                         onClick={() => handleOpenBanModal(user)}
                         className={`p-2 rounded-lg text-xs font-medium transition-colors ${
-                          user.status === 'Active'
-                            ? 'text-gray-400 hover:text-rose-600 hover:bg-rose-50'
-                            : 'text-emerald-600 hover:bg-emerald-50'
+                          user.status === "active"
+                            ? "text-gray-400 hover:text-rose-600 hover:bg-rose-50"
+                            : "text-emerald-600 hover:bg-emerald-50"
                         }`}
-                        title={user.status === 'Active' ? 'Ban User' : 'Unban User'}
+                        title={user.status === "active" ? "Ban User" : "Unban User"}
                       >
-                        {user.status === 'Active' ? <Ban className="w-4 h-4" /> : <UserCheck className="w-4 h-4" />}
+                        {user.status === "active" ? (
+                          <Ban className="w-4 h-4" />
+                        ) : (
+                          <UserCheck className="w-4 h-4" />
+                        )}
                       </button>
                     )}
                   </td>
@@ -148,7 +216,9 @@ export default function UserManagementPage() {
             ) : (
               <tr>
                 <td colSpan={6} className="py-8 text-center text-gray-400 text-sm">
-                  No users found matching “{searchTerm}”
+                  {searchTerm
+                    ? `No users found matching “${searchTerm}”`
+                    : "No users found"}
                 </td>
               </tr>
             )}
@@ -171,16 +241,16 @@ export default function UserManagementPage() {
 
             <div className="py-4 space-y-2">
               <p className="text-sm text-gray-600">
-                Are you sure you want to{' '}
-                <strong className={selectedUser.status === 'Active' ? 'text-rose-600' : 'text-emerald-600'}>
-                  {selectedUser.status === 'Active' ? 'Ban' : 'Unban'}
-                </strong>{' '}
-                user <span className="font-semibold text-gray-900">{selectedUser.name}</span>?
+                Are you sure you want to{" "}
+                <strong className={selectedUser.status === "active" ? "text-rose-600" : "text-emerald-600"}>
+                  {selectedUser.status === "active" ? "Ban" : "Unban"}
+                </strong>{" "}
+                user <span className="font-semibold text-gray-900">{selectedUser.full_name}</span>?
               </p>
               <p className="text-xs text-gray-400">
-                {selectedUser.status === 'Active'
-                  ? 'This user will temporarily lose access to their account.'
-                  : 'This user will regain access to their account.'}
+                {selectedUser.status === "active"
+                  ? "This user will temporarily lose access to their account."
+                  : "This user will regain access to their account."}
               </p>
             </div>
 
@@ -192,12 +262,17 @@ export default function UserManagementPage() {
                 Cancel
               </button>
               <button
-                onClick={handleConfirmAction}
-                className={`px-4 py-2 rounded-xl text-xs font-semibold text-white transition-colors ${
-                  selectedUser.status === 'Active' ? 'bg-rose-600 hover:bg-rose-700' : 'bg-emerald-600 hover:bg-emerald-700'
+                onClick={() => void handleConfirmAction()}
+                disabled={saving}
+                className={`px-4 py-2 rounded-xl text-xs font-semibold text-white transition-colors disabled:opacity-60 ${
+                  selectedUser.status === "active"
+                    ? "bg-rose-600 hover:bg-rose-700"
+                    : "bg-emerald-600 hover:bg-emerald-700"
                 }`}
               >
-                Yes, {selectedUser.status === 'Active' ? 'Ban User' : 'Unban User'}
+                {saving
+                  ? "Saving..."
+                  : `Yes, ${selectedUser.status === "active" ? "Ban User" : "Unban User"}`}
               </button>
             </div>
           </div>

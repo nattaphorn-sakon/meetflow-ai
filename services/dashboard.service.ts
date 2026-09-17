@@ -272,16 +272,32 @@ export async function getDashboard(
     );
   }
 
-  const taskDateCol = col(taskCols, "created_at", "due_date");
+  const taskDueCol = col(taskCols, "due_date");
+  const taskCreatedCol = col(taskCols, "created_at");
   let weeklyTasks: RowDataPacket[] = [];
-  if (taskDateCol && weekStart && weekEnd) {
+  if (weekStart && weekEnd && (taskDueCol || taskCreatedCol)) {
+    const dueExpr = taskDueCol ? `DATE(${qualify("t", taskDueCol)})` : null;
+    const createdExpr = taskCreatedCol
+      ? `DATE(${qualify("t", taskCreatedCol)})`
+      : null;
+    const dueInWeek = dueExpr ? `${dueExpr} BETWEEN ? AND ?` : "0";
+    const createdInWeek = createdExpr ? `${createdExpr} BETWEEN ? AND ?` : "0";
+    const activityDay =
+      dueExpr && createdExpr
+        ? `CASE WHEN ${dueInWeek} THEN ${dueExpr} ELSE ${createdExpr} END`
+        : dueExpr ?? createdExpr;
+    const activityParams = [
+      ...(dueExpr ? [weekStart, weekEnd] : []),
+      ...(createdExpr ? [weekStart, weekEnd] : []),
+      ...(dueExpr && createdExpr ? [weekStart, weekEnd] : []),
+    ];
     weeklyTasks = await executeSafe<RowDataPacket[]>(
-      `SELECT DATE(${qualify("t", taskDateCol)}) AS day, COALESCE(COUNT(*), 0) AS total
+      `SELECT ${activityDay} AS day, COALESCE(COUNT(*), 0) AS total
        FROM tasks t
        WHERE ${tasks.sql}${taskScope}
-         AND DATE(${qualify("t", taskDateCol)}) BETWEEN ? AND ?
-       GROUP BY DATE(${qualify("t", taskDateCol)})`,
-      [...taskScopeParams, weekStart, weekEnd]
+         AND (${dueInWeek}${createdExpr ? ` OR ${createdInWeek}` : ""})
+       GROUP BY ${activityDay}`,
+      [...taskScopeParams, ...activityParams]
     );
   }
 

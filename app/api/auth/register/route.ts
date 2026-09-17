@@ -8,6 +8,7 @@ import { registerSchema } from "@/lib/validation";
 import { isDuplicateError } from "@/lib/api-response";
 import { hashPassword } from "@/lib/password";
 import { normalizeEmail } from "@/lib/email";
+import { getSystemSettings } from "@/services/system-settings.service";
 
 export async function POST(request: Request) {
   try {
@@ -15,9 +16,21 @@ export async function POST(request: Request) {
     const full_name = body.full_name.trim();
     const email = normalizeEmail(body.email);
     const password = body.password;
+    const settings = await getSystemSettings();
+
+    if (!settings.allowRegistration) {
+      return jsonError("New registrations are currently disabled.", 403);
+    }
 
     if (!full_name || !email || !password) {
       return jsonError("All fields are required.", 400);
+    }
+
+    if (password.length < settings.passwordMinLength) {
+      return jsonError(
+        `Password must be at least ${settings.passwordMinLength} characters.`,
+        400
+      );
     }
 
     const [existing] = await pool.execute<RowDataPacket[]>(

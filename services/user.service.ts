@@ -3,7 +3,8 @@ import type { ResultSetHeader, RowDataPacket } from "mysql2";
 import { isDuplicateError } from "@/lib/api-response";
 import { getPool } from "@/lib/db";
 import { HttpError } from "@/lib/http";
-import { hashPassword } from "@/lib/password";
+import { hashPassword, verifyPassword } from "@/lib/password";
+import { getSystemSettings } from "@/services/system-settings.service";
 import { normalizeEmail } from "@/lib/email";
 import {
   asNullableString,
@@ -248,4 +249,41 @@ export async function updateCurrentUserProfile(
     );
   }
   return getPublicUserById(user.user_id);
+}
+
+export async function changeCurrentUserPassword(
+  user: SessionUser,
+  input: { current_password: string; new_password: string }
+): Promise<void> {
+  const currentPassword = input.current_password;
+  const newPassword = input.new_password;
+  if (!currentPassword || !newPassword) {
+    throw new HttpError(400, "Current and new password are required.");
+  }
+
+  const settings = await getSystemSettings();
+  if (newPassword.length < settings.passwordMinLength) {
+    throw new HttpError(
+      400,
+      `Password must be at least ${settings.passwordMinLength} characters.`
+    );
+  }
+  if (currentPassword === newPassword) {
+    throw new HttpError(400, "New password must be different from the current password.");
+  }
+
+  const [rows] = await getPool().execute<RowDataPacket[]>(
+    `SELECT password_hash FROM users WHERE user_id = ? LIMIT 1`,
+    [user.user_id]
+  );
+  const stored = String(rows[0]?.password_hash ?? "");
+  if (!rows[0] || !(await verifyPassword(currentPassword, stored))) {
+    throw new HttpError(400, "Current password is incorrect.");
+  }
+
+  const password_hash = await hashPassword(newPassword);
+  await getPool().execute<ResultSetHeader>(
+    `UPDATE users SET password_hash = ? WHERE user_id = ?`,
+    [password_hash, user.user_id]
+  );
 }

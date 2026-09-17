@@ -310,6 +310,8 @@ export const api = {
     });
   },
   deleteAvatar: () => apiSend<ProfileDto>("/api/profile/avatar", "DELETE"),
+  changePassword: (body: { current_password: string; new_password: string }) =>
+    apiSend<{ updated: boolean }>("/api/profile/password", "PATCH", body),
 };
 
 export type WorkspaceDto = {
@@ -476,6 +478,7 @@ export type TaskDto = {
   assignee_name: string | null;
   assignee_image: string | null;
   due_date: string | null;
+  created_at?: string | null;
 };
 
 export type TaskCommentDto = {

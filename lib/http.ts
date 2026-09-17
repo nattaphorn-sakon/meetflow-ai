@@ -22,6 +22,14 @@ export async function requireAuth(): Promise<SessionUser> {
   return user;
 }
 
+export async function requireAdmin(): Promise<SessionUser> {
+  const user = await requireAuth();
+  if (user.role.trim().toLowerCase() !== "admin") {
+    throw new HttpError(403, "Admin access required");
+  }
+  return user;
+}
+
 export async function readJson(request: Request): Promise<unknown> {
   try {
     return await request.json();

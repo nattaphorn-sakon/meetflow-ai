@@ -97,6 +97,7 @@ export interface Task {
   priority: TaskPriority;
   due: string;
   dueDate?: string;
+  createdAt?: string | null;
   status: TaskStatus;
   tag: string;
   tagColor: string;

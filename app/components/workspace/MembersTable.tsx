@@ -259,7 +259,9 @@ export default function MembersTable() {
                   disabled={transferBusy !== null}
                   onClick={async () => {
                     setTransferBusy("accept");
-                    const err = await acceptOwnershipTransfer(pendingTransfer.id);
+                    const err = await acceptOwnershipTransfer(
+                      pendingTransfer.ownership_transfer_id
+                    );
                     setTransferBusy(null);
                     if (err) { showToast(err, "error"); return; }
                     showToast("Ownership transferred successfully.");
@@ -274,7 +276,9 @@ export default function MembersTable() {
                   disabled={transferBusy !== null}
                   onClick={async () => {
                     setTransferBusy("decline");
-                    const err = await declineOwnershipTransfer(pendingTransfer.id);
+                    const err = await declineOwnershipTransfer(
+                      pendingTransfer.ownership_transfer_id
+                    );
                     setTransferBusy(null);
                     if (err) { showToast(err, "error"); return; }
                     showToast("Ownership transfer declined.");

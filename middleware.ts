@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
+import { homePathForRole, roleFromAuthToken } from "@/lib/home-path";
+
 const AUTH_COOKIE = "meetflow_token";
 
 const PROTECTED_PREFIXES = [
@@ -39,7 +41,13 @@ export function middleware(request: NextRequest) {
   }
 
   if (isAuthPage && token) {
-    return NextResponse.redirect(new URL("/dashboard", request.url));
+    return NextResponse.redirect(
+      new URL(homePathForRole(roleFromAuthToken(token)), request.url)
+    );
+  }
+
+  if (token && pathname === "/profile" && roleFromAuthToken(token) === "admin") {
+    return NextResponse.redirect(new URL("/admin/profile", request.url));
   }
 
   return NextResponse.next();

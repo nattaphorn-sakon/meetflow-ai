@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 
 import { useAuth } from "@/app/context/AuthContext";
+import { homePathForRole } from "@/lib/home-path";
 
 const PROTECTED_PREFIXES = [
   "/dashboard",
@@ -45,7 +46,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
       return;
     }
     if (isAuthPage(pathname) && user) {
-      router.replace("/dashboard");
+      router.replace(homePathForRole(user.role));
     }
   }, [ready, user, pathname, router]);
 
