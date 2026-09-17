@@ -59,7 +59,7 @@ export default function ProjectsPage() {
         onNewProject={() => setOpen(true)}
       />
 
-      <div className="flex items-center gap-4">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:gap-4">
         <SearchProjects value={query} onChange={setQuery} />
         <ProjectFilters value={status} onChange={setStatus} />
       </div>
@@ -157,14 +157,14 @@ export default function ProjectsPage() {
             <option>At Risk</option>
             <option>Completed</option>
           </select>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <input
               type="date"
               value={form.startDate}
               onChange={(event) =>
                 setForm({ ...form, startDate: event.target.value })
               }
-              className="h-11 rounded-full border px-4 text-sm outline-none"
+              className="h-11 w-full rounded-full border px-4 text-sm outline-none"
             />
             <input
               type="date"
@@ -172,7 +172,7 @@ export default function ProjectsPage() {
               onChange={(event) =>
                 setForm({ ...form, dueDate: event.target.value })
               }
-              className="h-11 rounded-full border px-4 text-sm outline-none"
+              className="h-11 w-full rounded-full border px-4 text-sm outline-none"
             />
           </div>
           <div className="space-y-2">

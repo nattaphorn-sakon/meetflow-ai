@@ -79,8 +79,8 @@ export default function MeetingDetailPage() {
         onDelete={() => setDeleteOpen(true)}
       />
 
-      <div className="grid grid-cols-3 gap-6">
-        <div className="col-span-2 space-y-6">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <div className="min-w-0 space-y-6 lg:col-span-2">
           <MeetingInfo meeting={meeting} />
           <AttachmentsCard meeting={meeting} />
           <AISummaryCard
@@ -91,7 +91,7 @@ export default function MeetingDetailPage() {
             onSessionDateChange={setSessionDate}
           />
         </div>
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-6">
           <ParticipantsCard meeting={meeting} />
           <ActivityCard />
           <TranscriptCard

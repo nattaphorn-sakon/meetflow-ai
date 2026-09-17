@@ -120,9 +120,13 @@ export default function ChatPage() {
   };
 
   return (
-    <div className="h-full min-h-[540px] w-full overflow-hidden bg-white">
-      <div className="grid h-full grid-cols-[360px_minmax(0,1fr)]">
-        <aside className="flex min-h-0 flex-col border-r border-slate-200 bg-white">
+    <div className="h-full min-h-0 w-full overflow-hidden bg-white">
+      <div className="grid h-full grid-cols-1 lg:grid-cols-[360px_minmax(0,1fr)]">
+        <aside
+          className={`min-h-0 flex-col border-r border-slate-200 bg-white ${
+            selectedPeer ? "hidden lg:flex" : "flex"
+          }`}
+        >
           <div className="flex h-[72px] shrink-0 items-center border-b border-slate-200 px-5">
             <div className="min-w-0">
               <h1 className="truncate text-lg font-bold text-slate-900">Chat</h1>
@@ -252,12 +256,17 @@ export default function ChatPage() {
           </div>
         </aside>
 
-        <main className="flex min-h-0 min-w-0 bg-white">
+        <main
+          className={`min-h-0 min-w-0 bg-white ${
+            selectedPeer ? "flex" : "hidden lg:flex"
+          }`}
+        >
           {selectedPeer && user ? (
             <DirectMessagePane
               key={selectedPeer.id}
               peer={selectedPeer}
               currentUserId={user.userId}
+              onBack={() => setSelectedPeer(null)}
               onActivity={() => void load()}
             />
           ) : (
@@ -274,7 +283,7 @@ export default function ChatPage() {
               <button
                 type="button"
                 onClick={() => setComposeOpen(true)}
-                className="mt-5 rounded-xl bg-[#5865F2] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#4752C4]"
+                className="mt-5 min-h-11 rounded-xl bg-[#5865F2] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#4752C4]"
               >
                 Send message
               </button>

@@ -56,7 +56,7 @@ export default function DashboardPage() {
   return (
     <div className="w-full space-y-6">
       <div>
-        <h1 className="text-3xl font-semibold text-[#111827]">
+        <h1 className="text-2xl font-semibold text-[#111827] sm:text-3xl">
           Good morning, {user?.firstName || "there"}
         </h1>
         <p className="mt-1 text-l text-gray-500">
@@ -68,7 +68,7 @@ export default function DashboardPage() {
         <p className="text-sm text-gray-500">Loading dashboard...</p>
       ) : null}
 
-      <div className="grid grid-cols-4 gap-6">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:gap-6">
         <StatsCard
           icon={Folder}
           value={String(data.totalProjects)}
@@ -103,8 +103,8 @@ export default function DashboardPage() {
         />
       </div>
 
-      <div className="grid grid-cols-3 gap-6">
-        <div className="col-span-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <div className="min-w-0 lg:col-span-2">
           <WeeklyChart data={data.weeklyActivity} timeZone={timeZone} />
         </div>
         <CalendarCard
@@ -114,8 +114,8 @@ export default function DashboardPage() {
         />
       </div>
 
-      <div className="grid grid-cols-3 gap-6">
-        <div className="col-span-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <div className="min-w-0 lg:col-span-2">
           <RecentMeetings meetings={data.recentMeetings} />
         </div>
         <Activity items={workspaceActivity} tasks={tasks} />

@@ -30,20 +30,20 @@ export default function MeetingHero({
   };
 
   return (
-    <div className="rounded-3xl border border-gray-200 bg-white p-8">
-      <div className="flex items-start justify-between">
-        <div>
-          <div className="flex items-center gap-4">
-            <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-blue-100">
-              <span className="text-2xl font-bold text-blue-600">
+    <div className="rounded-3xl border border-gray-200 bg-white p-4 sm:p-8">
+      <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0">
+          <div className="flex items-start gap-3 sm:items-center sm:gap-4">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-blue-100 sm:h-16 sm:w-16">
+              <span className="text-xl font-bold text-blue-600 sm:text-2xl">
                 M
               </span>
             </div>
-            <div>
-              <h1 className="text-4xl font-bold">
+            <div className="min-w-0">
+              <h1 className="text-2xl font-bold sm:text-3xl lg:text-4xl">
                 {meeting.title}
               </h1>
-              <div className="mt-2 flex items-center gap-3">
+              <div className="mt-2 flex flex-wrap items-center gap-3">
                 <p className="text-gray-500">
                   {meeting.project}
                 </p>
@@ -51,7 +51,7 @@ export default function MeetingHero({
               </div>
             </div>
           </div>
-          <div className="mt-8 flex flex-wrap gap-6">
+          <div className="mt-6 flex flex-wrap gap-4 sm:mt-8 sm:gap-6">
             <div className="flex items-center gap-2 text-gray-600">
               <Calendar size={18} />
               {formatMeetingDate(meeting.date) || "Date TBD"}
@@ -66,12 +66,12 @@ export default function MeetingHero({
             </div>
           </div>
         </div>
-        <div className="flex items-start gap-3">
+        <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-start">
         <button
           type="button"
           disabled={starting}
           onClick={() => goToRoom()}
-          className="flex items-center gap-2 rounded-2xl bg-blue-600 px-8 py-4 font-semibold text-white transition hover:bg-blue-700"
+          className="flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-blue-600 px-8 py-3 font-semibold text-white transition hover:bg-blue-700 sm:w-auto sm:py-4"
         >
           <Play size={18} />
           {actionLabel}
@@ -80,7 +80,7 @@ export default function MeetingHero({
           <button
             type="button"
             onClick={onDelete}
-            className="rounded-2xl border border-red-200 px-6 py-4 font-semibold text-red-600"
+            className="min-h-11 w-full rounded-2xl border border-red-200 px-6 py-3 font-semibold text-red-600 sm:w-auto sm:py-4"
           >
             Delete
           </button>

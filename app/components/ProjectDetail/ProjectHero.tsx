@@ -59,15 +59,15 @@ export default function ProjectHero({
   const members = project.members ?? [];
 
   return (
-    <div className="rounded-3xl border border-gray-200 bg-white p-8">
-      <div className="flex justify-between">
-        <div className="flex gap-5">
-          <div className="flex h-14 w-14 items-center justify-center rounded-full bg-blue-600 text-2xl font-bold text-white">
+    <div className="rounded-3xl border border-gray-200 bg-white p-4 sm:p-8">
+      <div className="flex flex-col gap-5 lg:flex-row lg:justify-between">
+        <div className="flex min-w-0 gap-4 sm:gap-5">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-blue-600 text-xl font-bold text-white sm:h-14 sm:w-14 sm:text-2xl">
             {project.title.charAt(0)}
           </div>
 
-          <div>
-            <h1 className="text-4xl font-bold text-gray-900">
+          <div className="min-w-0">
+            <h1 className="text-2xl font-bold text-gray-900 sm:text-3xl lg:text-4xl">
               {project.title}
             </h1>
 
@@ -136,7 +136,7 @@ export default function ProjectHero({
           </div>
         </div>
 
-        <div className="flex items-start gap-5">
+        <div className="flex flex-wrap items-center gap-3 sm:items-start sm:gap-5">
           {members.length > 0 ? (
             <div className="flex -space-x-3">
               {members.slice(0, 5).map((member, index) => (
@@ -161,7 +161,7 @@ export default function ProjectHero({
           <button
             type="button"
             onClick={onStartMeeting}
-            className="flex items-center gap-2 rounded-2xl bg-blue-600 px-6 py-4 text-white hover:bg-blue-700"
+            className="flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-blue-600 px-6 py-3 text-white hover:bg-blue-700 sm:w-auto sm:py-4"
           >
             <Video size={18} />
             Start Meeting

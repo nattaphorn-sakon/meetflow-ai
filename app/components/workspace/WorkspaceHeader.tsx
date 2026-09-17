@@ -37,9 +37,9 @@ export default function WorkspaceHeader() {
   };
 
   return (
-    <div className="flex items-center justify-between">
-      <div>
-        <h1 className="text-3xl font-semibold text-[#111827]">
+    <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="min-w-0">
+        <h1 className="text-2xl font-semibold text-[#111827] sm:text-3xl">
           Workspaces
         </h1>
         <p className="mt-1 text-base text-[#64748B]">
@@ -50,7 +50,7 @@ export default function WorkspaceHeader() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="flex h-12 items-center rounded-full bg-blue-600 px-7 text-base font-semibold text-white transition hover:bg-blue-700"
+        className="flex h-12 min-h-11 w-full items-center justify-center rounded-full bg-blue-600 px-7 text-base font-semibold text-white transition hover:bg-blue-700 sm:w-auto"
       >
         <Plus className="mr-2 h-5 w-5" />
         New Workspace

@@ -6,8 +6,6 @@ import {
   Paperclip,
   Activity as ActivityIcon,
 } from "lucide-react";
-import Sidebar from "@/app/components/sidebar/Sidebar";
-import Topbar from "@/app/components/navbar/Topbar";
 import { useApp } from "@/app/context/AppContext";
 import { useAuth } from "@/app/context/AuthContext";
 import { useToast } from "@/app/components/ui/Toast";
@@ -136,18 +134,15 @@ export default function TaskDetailPage() {
 
   if (!task) {
     return (
-      <div className="app-shell flex min-h-screen">
-        <Sidebar />
-        <div className="ml-64 p-6">
-          <p className="text-base text-slate-600">Task not found.</p>
-          <button
-            type="button"
-            className="mt-4 text-base text-blue-600"
-            onClick={() => router.push("/tasks")}
-          >
-            Back to Tasks
-          </button>
-        </div>
+      <div className="min-w-0 p-1">
+        <p className="text-base text-slate-600">Task not found.</p>
+        <button
+          type="button"
+          className="mt-4 min-h-10 text-base text-blue-600"
+          onClick={() => router.push("/tasks")}
+        >
+          Back to Tasks
+        </button>
       </div>
     );
   }
@@ -190,11 +185,7 @@ export default function TaskDetailPage() {
   }
 
   return (
-    <div className="app-shell flex min-h-screen w-full">
-      <Sidebar />
-      <div className="ml-64 flex min-h-screen flex-1 flex-col">
-        <Topbar />
-        <main className="flex w-full flex-1 flex-col gap-6 overflow-y-auto p-6">
+    <div className="flex w-full min-w-0 flex-col gap-6">
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
             <div className="flex flex-col gap-6 lg:col-span-2">
               <div className="flex flex-col gap-4 rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm">
@@ -367,8 +358,6 @@ export default function TaskDetailPage() {
               </div>
             </div>
           </div>
-        </main>
-      </div>
     </div>
   );
 }

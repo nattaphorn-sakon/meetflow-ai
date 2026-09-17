@@ -59,10 +59,10 @@ export default function LoginForm() {
   return (
     <section className="flex min-h-screen items-center justify-center bg-white">
       <div className="w-full max-w-[520px] px-4">
-        <h1 className="mt-12 text-center text-[35px] font-bold text-[#111827]">
+        <h1 className="mt-8 text-center text-[28px] font-bold text-[#111827] sm:mt-12 sm:text-[35px]">
           Welcome back
         </h1>
-        <p className="-mt-1 text-center text-[20px] text-[#6B7280]">
+        <p className="mt-1 text-center text-base text-[#6B7280] sm:text-[20px]">
           Sign in to your workspace
         </p>
 
@@ -155,13 +155,13 @@ export default function LoginForm() {
           <div className="h-px flex-1 bg-gray-200" />
         </div>
 
-        <div className="grid grid-cols-2 gap-5">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-5">
           <button
             type="button"
             onClick={() =>
               showToast("Google integration is not connected yet.", "info")
             }
-            className="flex h-14 items-center justify-center gap-3 rounded-full border border-gray-200 bg-white text-[17px] font-medium transition hover:bg-gray-100"
+            className="flex h-12 items-center justify-center gap-3 rounded-full border border-gray-200 bg-white text-base font-medium transition hover:bg-gray-100 sm:h-14 sm:text-[17px]"
           >
             <FcGoogle size={24} />
             Google
@@ -171,7 +171,7 @@ export default function LoginForm() {
             onClick={() =>
               showToast("Microsoft integration is not connected yet.", "info")
             }
-            className="flex h-14 items-center justify-center gap-3 rounded-full border border-gray-200 bg-white text-[17px] font-medium transition hover:bg-gray-100"
+            className="flex h-12 items-center justify-center gap-3 rounded-full border border-gray-200 bg-white text-base font-medium transition hover:bg-gray-100 sm:h-14 sm:text-[17px]"
           >
             <BsMicrosoft size={20} className="text-[#00A4EF]" />
             Microsoft

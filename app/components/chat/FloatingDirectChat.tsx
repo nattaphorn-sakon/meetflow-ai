@@ -124,7 +124,7 @@ export default function FloatingDirectChat() {
   return (
     <div
       ref={panelRef}
-      className="fixed bottom-5 right-5 z-50 flex h-[min(560px,calc(100vh-110px))] w-[430px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-[0_24px_70px_rgba(15,23,42,0.24)]"
+      className="fixed bottom-3 right-3 z-50 flex h-[min(560px,calc(100vh-110px))] w-[min(430px,calc(100vw-1.5rem))] overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-[0_24px_70px_rgba(15,23,42,0.24)] sm:bottom-5 sm:right-5"
       style={
         position
           ? { left: position.x, top: position.y, right: "auto", bottom: "auto" }

@@ -41,14 +41,14 @@ export default function Modal({
 
   return (
     <div
-      className={`fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm ${compact ? "" : "p-4"}`}
+      className={`fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 backdrop-blur-sm sm:items-center ${compact ? "" : "p-0 sm:p-4"}`}
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
       {chrome ? (
         <div
-          className={`flex flex-col overflow-hidden bg-[var(--mf-card)] text-[var(--mf-text)] shadow-2xl ${
+          className={`flex max-h-[92vh] w-full flex-col overflow-hidden bg-[var(--mf-card)] text-[var(--mf-text)] shadow-2xl sm:max-h-[90vh] ${
             panelClassName ??
-            `max-h-[90vh] w-full ${maxWidth} rounded-3xl`
+            `w-full ${maxWidth} rounded-t-3xl sm:rounded-3xl`
           }`}
           onClick={(e) => e.stopPropagation()}
         >
@@ -86,7 +86,7 @@ export default function Modal({
         </div>
       ) : (
         <div
-          className={`max-h-[90vh] w-full overflow-y-auto ${maxWidth} rounded-3xl bg-[var(--mf-card)] p-6 text-[var(--mf-text)] shadow-2xl`}
+          className={`max-h-[92vh] w-full overflow-y-auto ${maxWidth} rounded-t-3xl bg-[var(--mf-card)] p-4 text-[var(--mf-text)] shadow-2xl sm:max-h-[90vh] sm:rounded-3xl sm:p-6`}
           onClick={(e) => e.stopPropagation()}
         >
           <div className="flex items-center justify-between pb-4">

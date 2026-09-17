@@ -27,14 +27,14 @@ export default function ForgotPasswordForm() {
   };
 
   return (
-    <div className="w-full max-w-[520px] rounded-[32px] bg-white p-10 shadow-xl shadow-blue-100/40">
-      <div className="-ml-1.5 mb-8 flex items-center gap-2">
+    <div className="w-full max-w-[520px] rounded-[24px] bg-white p-6 shadow-xl shadow-blue-100/40 sm:rounded-[32px] sm:p-10">
+      <div className="mb-8 flex items-center gap-2">
         <Image src="/images/logo.png" alt="MeetFlow AI" width={60} height={60} priority />
-        <span className="text-[25px] font-bold text-[#3B5BFF]">MeetFlow AI</span>
+        <span className="text-[22px] font-bold text-[#3B5BFF] sm:text-[25px]">MeetFlow AI</span>
       </div>
 
-      <h1 className="-mt-5 text-[35px] font-bold text-[#3B5BFF]">Forgot password?</h1>
-      <p className="mt-3 text-[18px] leading-8 text-gray-500">
+      <h1 className="text-[28px] font-bold text-[#3B5BFF] sm:text-[35px]">Forgot password?</h1>
+      <p className="mt-3 text-base leading-7 text-gray-500 sm:text-[18px] sm:leading-8">
         Enter your email address and we&apos;ll send you a password reset link.
       </p>
 

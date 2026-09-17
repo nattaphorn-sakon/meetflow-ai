@@ -9,7 +9,7 @@ type SearchProjectsProps = {
 
 export default function SearchProjects({ value = "", onChange }: SearchProjectsProps) {
   return (
-    <div className="relative w-[460px]">
+    <div className="relative w-full max-w-[460px]">
       <Search
         size={20}
         className="absolute left-5 top-1/2 -translate-y-1/2 text-gray-400"

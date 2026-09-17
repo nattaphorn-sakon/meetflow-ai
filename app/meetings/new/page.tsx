@@ -128,18 +128,18 @@ export default function NewMeetingPage() {
 
   return (
     <div className="w-full space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-semibold">Schedule Meeting</h1>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-semibold sm:text-3xl">Schedule Meeting</h1>
           <p className="mt-1 text-gray-500">
             Create a new meeting and invite participants
           </p>
         </div>
-        <div className="flex gap-3">
+        <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
           <button
             type="button"
             onClick={() => router.push("/meetings")}
-            className="rounded-xl border border-gray-200 px-6 py-3 font-medium hover:bg-gray-50"
+            className="min-h-11 rounded-xl border border-gray-200 px-6 py-3 font-medium hover:bg-gray-50"
           >
             Cancel
           </button>
@@ -147,7 +147,7 @@ export default function NewMeetingPage() {
             type="button"
             disabled={submitting}
             onClick={handleCreate}
-            className="rounded-xl bg-blue-600 px-6 py-3 font-medium text-white hover:bg-blue-700 disabled:opacity-60"
+            className="min-h-11 rounded-xl bg-blue-600 px-6 py-3 font-medium text-white hover:bg-blue-700 disabled:opacity-60"
           >
             Create Meeting
           </button>
@@ -155,8 +155,8 @@ export default function NewMeetingPage() {
       </div>
       {error && <p className="text-sm text-red-600">{error}</p>}
 
-      <div className="grid grid-cols-3 gap-6">
-        <div className="col-span-2 space-y-6">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <div className="min-w-0 space-y-6 lg:col-span-2">
           <MeetingForm
             value={form}
             onChange={setForm}
@@ -171,7 +171,7 @@ export default function NewMeetingPage() {
           />
           <AttachmentsCard files={attachments} onChange={setAttachments} />
         </div>
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-6">
           <AISummaryCard enabled={aiEnabled} onChange={setAiEnabled} />
           <MeetingSummaryCard
             date={form.date}

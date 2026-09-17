@@ -3,8 +3,6 @@
 import { useMemo, useState } from "react";
 import { Search } from "lucide-react";
 
-import Sidebar from "@/app/components/sidebar/Sidebar";
-import Topbar from "@/app/components/navbar/Topbar";
 import TaskHeader from "@/app/components/task/TaskHeader";
 import TaskColumn from "@/app/components/task/TaskColumn";
 import TaskCard from "@/app/components/task/TaskCard";
@@ -43,97 +41,91 @@ export default function TasksPage() {
   );
 
   return (
-    <div className="app-shell flex min-h-screen w-full">
-      <Sidebar />
-      <div className="ml-64 flex min-h-screen flex-1 flex-col">
-        <Topbar />
-        <main className="flex w-full flex-1 flex-col gap-6 overflow-y-auto p-6">
-          <TaskHeader
-            viewMode={viewMode}
-            onViewChange={setViewMode}
-            onNewTaskClick={() => setIsModalOpen(true)}
-            totalTasks={tasks.length}
-            completedTasks={tasks.filter((task) => task.status === "Done").length}
-          />
+    <div className="flex w-full min-w-0 flex-col gap-6">
+      <TaskHeader
+        viewMode={viewMode}
+        onViewChange={setViewMode}
+        onNewTaskClick={() => setIsModalOpen(true)}
+        totalTasks={tasks.length}
+        completedTasks={tasks.filter((task) => task.status === "Done").length}
+      />
 
-          <div className="relative max-w-sm">
-            <Search
-              size={16}
-              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
-            />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(event) => setSearchQuery(event.target.value)}
-              placeholder="Search tasks..."
-              className="h-11 w-full rounded-2xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-base text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
-            />
-          </div>
-
-          {workspaceDataLoading ? (
-            <p className="text-base text-gray-500">Loading tasks...</p>
-          ) : tasks.length === 0 ? (
-            <p className="text-base text-gray-500">No tasks yet.</p>
-          ) : null}
-
-          {viewMode === "kanban" ? (
-            <div className="flex gap-6 overflow-x-auto pb-4">
-              {(["To Do", "In Progress", "Done"] as const).map((status) => (
-                <TaskColumn
-                  key={status}
-                  title={status}
-                  count={byStatus(status).length}
-                  dotColor={
-                    status === "To Do"
-                      ? "bg-slate-400"
-                      : status === "In Progress"
-                        ? "bg-blue-500"
-                        : "bg-emerald-500"
-                  }
-                >
-                  {byStatus(status).map((task) => (
-                    <div key={task.id} className="space-y-2">
-                      <TaskCard
-                        id={task.id}
-                        tag={task.createdFromMeeting ? "Created from Meeting" : task.tag}
-                        tagColor={
-                          task.createdFromMeeting
-                            ? "bg-indigo-50 text-indigo-600"
-                            : task.tagColor
-                        }
-                        title={task.title}
-                        priority={task.priority}
-                        date={task.due}
-                        assigneeInitials={task.assigneeInitials}
-                        assigneeColor={task.assigneeColor}
-                        assigneeUserId={task.assigneeUserId}
-                        assigneeName={task.assignee}
-                        assigneeProfileImage={task.assigneeProfileImage}
-                      />
-                      <StatusSelect
-                        size="sm"
-                        value={task.status}
-                        onChange={(status) => {
-                          void updateTask(task.id, { status }).catch((error) => {
-                            showToast(
-                              error instanceof Error
-                                ? error.message
-                                : "Unable to update task.",
-                              "error"
-                            );
-                          });
-                        }}
-                      />
-                    </div>
-                  ))}
-                </TaskColumn>
-              ))}
-            </div>
-          ) : (
-            <TaskTable tasks={filtered} />
-          )}
-        </main>
+      <div className="relative w-full max-w-sm">
+        <Search
+          size={16}
+          className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+        />
+        <input
+          type="text"
+          value={searchQuery}
+          onChange={(event) => setSearchQuery(event.target.value)}
+          placeholder="Search tasks..."
+          className="h-11 w-full rounded-2xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-base text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+        />
       </div>
+
+      {workspaceDataLoading ? (
+        <p className="text-base text-gray-500">Loading tasks...</p>
+      ) : tasks.length === 0 ? (
+        <p className="text-base text-gray-500">No tasks yet.</p>
+      ) : null}
+
+      {viewMode === "kanban" ? (
+        <div className="-mx-1 flex gap-4 overflow-x-auto px-1 pb-4 sm:gap-6">
+          {(["To Do", "In Progress", "Done"] as const).map((status) => (
+            <TaskColumn
+              key={status}
+              title={status}
+              count={byStatus(status).length}
+              dotColor={
+                status === "To Do"
+                  ? "bg-slate-400"
+                  : status === "In Progress"
+                    ? "bg-blue-500"
+                    : "bg-emerald-500"
+              }
+            >
+              {byStatus(status).map((task) => (
+                <div key={task.id} className="space-y-2">
+                  <TaskCard
+                    id={task.id}
+                    tag={task.createdFromMeeting ? "Created from Meeting" : task.tag}
+                    tagColor={
+                      task.createdFromMeeting
+                        ? "bg-indigo-50 text-indigo-600"
+                        : task.tagColor
+                    }
+                    title={task.title}
+                    priority={task.priority}
+                    date={task.due}
+                    assigneeInitials={task.assigneeInitials}
+                    assigneeColor={task.assigneeColor}
+                    assigneeUserId={task.assigneeUserId}
+                    assigneeName={task.assignee}
+                    assigneeProfileImage={task.assigneeProfileImage}
+                  />
+                  <StatusSelect
+                    size="sm"
+                    value={task.status}
+                    onChange={(status) => {
+                      void updateTask(task.id, { status }).catch((error) => {
+                        showToast(
+                          error instanceof Error
+                            ? error.message
+                            : "Unable to update task.",
+                          "error"
+                        );
+                      });
+                    }}
+                  />
+                </div>
+              ))}
+            </TaskColumn>
+          ))}
+        </div>
+      ) : (
+        <TaskTable tasks={filtered} />
+      )}
 
       <CreateTaskModal
         isOpen={isModalOpen}

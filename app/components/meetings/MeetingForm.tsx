@@ -27,20 +27,20 @@ export default function MeetingForm({
     onChange({ ...value, ...patch });
 
   return (
-    <div className="rounded-3xl border border-gray-200 bg-white p-8">
+    <div className="rounded-3xl border border-gray-200 bg-white p-4 sm:p-8">
       <div>
-        <label className="mb-3 block text-lg font-medium">Meeting Title *</label>
+        <label className="mb-3 block text-base font-medium sm:text-lg">Meeting Title *</label>
         <input
           type="text"
           value={value.title}
           onChange={(event) => update({ title: event.target.value })}
           placeholder="e.g. Q4 Strategy Planning"
-          className="h-14 w-full rounded-2xl border border-gray-200 px-5 outline-none transition focus:border-blue-600"
+          className="h-12 w-full rounded-2xl border border-gray-200 px-5 outline-none transition focus:border-blue-600 sm:h-14"
         />
       </div>
 
-      <div className="mt-8">
-        <label className="mb-3 block text-lg font-medium">Description</label>
+      <div className="mt-6 sm:mt-8">
+        <label className="mb-3 block text-base font-medium sm:text-lg">Description</label>
         <textarea
           rows={4}
           value={value.description}
@@ -50,7 +50,7 @@ export default function MeetingForm({
         />
       </div>
 
-      <div className="mt-8 grid grid-cols-3 gap-5">
+      <div className="mt-6 grid grid-cols-1 gap-5 sm:mt-8 sm:grid-cols-3">
         <div>
           <label className="mb-3 flex items-center gap-2 font-medium">
             <Calendar size={18} />

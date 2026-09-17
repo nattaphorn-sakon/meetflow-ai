@@ -76,7 +76,7 @@ export default function AdminDashboardPage() {
         <p className="text-sm text-gray-500 mt-1">System monitoring and user management</p>
       </div>
 
-      <div className="grid grid-cols-4 gap-6">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:gap-6">
         <StatsCard
           icon={Users}
           value={loading ? "—" : String(stats?.totalUsers ?? 0)}

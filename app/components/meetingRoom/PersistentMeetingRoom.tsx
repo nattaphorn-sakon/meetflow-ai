@@ -42,8 +42,8 @@ export default function PersistentMeetingRoom() {
     <section
       className={
         full
-          ? "fixed bottom-0 left-64 right-0 top-0 z-40 flex flex-col overflow-hidden bg-white dark:bg-[#0b101b]"
-          : "fixed bottom-5 right-5 z-40 flex h-[420px] max-h-[calc(100vh-2rem)] w-[560px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-slate-300 bg-white shadow-[0_24px_70px_rgba(15,23,42,0.3)] dark:border-slate-700 dark:bg-[#0b101b]"
+          ? "fixed inset-0 z-40 flex flex-col overflow-hidden bg-white dark:bg-[#0b101b] lg:left-64 lg:right-0 lg:top-0 lg:bottom-0"
+          : "fixed bottom-3 right-3 z-40 flex h-[min(420px,70vh)] max-h-[calc(100vh-2rem)] w-[min(560px,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl border border-slate-300 bg-white shadow-[0_24px_70px_rgba(15,23,42,0.3)] dark:border-slate-700 dark:bg-[#0b101b] sm:bottom-5 sm:right-5"
       }
       aria-label="Active meeting"
     >

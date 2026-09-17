@@ -760,6 +760,12 @@ export default function ReportsPage() {
 
         @media (max-width: 1100px) {
 
+          .page-header {
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 12px;
+          }
+
           .stats-grid {
             grid-template-columns: repeat(2, 1fr);
           }
@@ -772,6 +778,10 @@ export default function ReportsPage() {
 
 
         @media (max-width: 650px) {
+
+          .page-header h1 {
+            font-size: 22px;
+          }
 
           .stats-grid {
             grid-template-columns: 1fr;

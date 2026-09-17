@@ -703,6 +703,21 @@ export default function ProfilePage() {
           cursor: not-allowed;
         }
 
+        @media (max-width: 767px) {
+          .profile-card {
+            flex-direction: column;
+            align-items: flex-start;
+          }
+
+          .form-row {
+            grid-template-columns: 1fr;
+          }
+
+          .page-header h1 {
+            font-size: 22px;
+          }
+        }
+
         :global(html.dark) .page-header h1,
         :global(html.dark) .user-details h2,
         :global(html.dark) .card-title,

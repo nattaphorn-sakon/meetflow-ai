@@ -13,7 +13,7 @@ export default function MeetingContent() {
 
   return (
     <>
-      <div className="flex items-center gap-6">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:gap-6">
         <SearchMeetings value={query} onChange={setQuery} />
         <MeetingFilters filter={filter} setFilter={setFilter} />
       </div>

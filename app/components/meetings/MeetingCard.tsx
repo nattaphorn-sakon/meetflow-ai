@@ -85,22 +85,22 @@ export default function MeetingCard({
         : "Live now";
 
  return (
-  <Link href={`/meetings/${id}`} className="block">
-    <div className="rounded-3xl border border-gray-200 bg-white p-6 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-lg">
-      <div className="flex items-center justify-between">
+  <Link href={`/meetings/${id}`} className="block min-w-0">
+    <div className="rounded-3xl border border-gray-200 bg-white p-4 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-lg sm:p-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
 
         {/* Left */}
-        <div className="flex items-center gap-5">
+        <div className="flex min-w-0 items-start gap-3 sm:items-center sm:gap-5">
 
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-blue-50 sm:h-14 sm:w-14">
             <Video className="text-blue-600" size={24} />
           </div>
 
-          <div>
+          <div className="min-w-0">
 
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
 
-              <h3 className="text-xl font-semibold text-gray-900">
+              <h3 className="text-lg font-semibold text-gray-900 sm:text-xl">
                 {title}
               </h3>
 
@@ -115,7 +115,7 @@ export default function MeetingCard({
 
             </div>
 
-            <div className="mt-3 flex flex-wrap items-center gap-5 text-sm text-gray-500">
+            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-gray-500 sm:gap-5">
 
               <div className="flex items-center gap-2">
                 <Calendar size={15} />
@@ -152,7 +152,7 @@ export default function MeetingCard({
         </div>
 
         {/* Right */}
-        <div className="flex items-center gap-6">
+        <div className="flex items-center justify-between gap-4 sm:justify-end sm:gap-6">
 
           <div className="flex -space-x-2">
             {members.map((member, index) => (
@@ -178,8 +178,8 @@ export default function MeetingCard({
               }}
               className={
                 isLive
-                  ? "inline-flex items-center justify-center gap-2 rounded-full border-2 border-blue-500 bg-white px-3 py-1.5 font-medium text-blue-600 hover:bg-blue-50"
-                  : "inline-flex items-center justify-center gap-2 rounded-full bg-blue-600 px-6 py-2 font-medium text-white hover:bg-blue-700"
+                  ? "inline-flex min-h-10 items-center justify-center gap-2 rounded-full border-2 border-blue-500 bg-white px-3 py-1.5 font-medium text-blue-600 hover:bg-blue-50"
+                  : "inline-flex min-h-10 items-center justify-center gap-2 rounded-full bg-blue-600 px-6 py-2 font-medium text-white hover:bg-blue-700"
               }
             >
               {isLive && (

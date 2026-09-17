@@ -9,6 +9,7 @@ type Props = {
   icon: LucideIcon;
   active?: boolean;
   badge?: number;
+  onNavigate?: () => void;
 };
 
 export default function SidebarItem({
@@ -17,10 +18,12 @@ export default function SidebarItem({
   icon: Icon,
   active,
   badge = 0,
+  onNavigate,
 }: Props) {
   return (
     <Link
       href={href}
+      onClick={onNavigate}
       className={`flex h-12 items-center gap-3 rounded-xl px-3 text-sm font-medium transition duration-200
       ${
         active

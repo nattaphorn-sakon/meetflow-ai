@@ -36,14 +36,14 @@ export default function RecentMeetings({ meetings }: RecentMeetingsProps) {
               <Link
                 key={meeting.id}
                 href={`/meetings/${meeting.id}`}
-                className="flex items-center justify-between py-3.5 first:pt-0 last:pb-0"
+                className="flex flex-col gap-3 py-3.5 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
               >
-                <div className="flex items-center gap-3.5">
+                <div className="flex min-w-0 items-center gap-3.5">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#EAF1FF]">
                     <Video size={18} className="text-[#3B5BFF]" />
                   </div>
-                  <div>
-                    <h3 className="text-base font-medium text-[#111827]">{meeting.title}</h3>
+                  <div className="min-w-0">
+                    <h3 className="truncate text-base font-medium text-[#111827]">{meeting.title}</h3>
                     <p className="text-sm text-gray-500">
                       {[formatMeetingDate(meeting.date), meeting.time ? formatTime(meeting.time) : ""]
                         .filter(Boolean)
@@ -53,7 +53,7 @@ export default function RecentMeetings({ meetings }: RecentMeetingsProps) {
                     </p>
                   </div>
                 </div>
-                <div className="flex shrink-0 items-center gap-2">
+                <div className="flex shrink-0 items-center gap-2 sm:justify-end">
                   {meeting.ai && (
                     <div className="flex items-center gap-1 rounded-full bg-green-50 px-2.5 py-1 text-xs font-medium text-green-700">
                       AI

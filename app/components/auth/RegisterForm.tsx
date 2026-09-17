@@ -91,21 +91,21 @@ export default function RegisterForm() {
   };
 
   return (
-    <div className="w-full max-w-[720px] rounded-[32px] bg-white px-12 py-12 shadow-xl shadow-blue-100/40">
-      <div className="-mt-10 -ml-2 mb-10 flex items-center gap-2">
+    <div className="w-full max-w-[720px] rounded-[24px] bg-white px-5 py-8 shadow-xl shadow-blue-100/40 sm:rounded-[32px] sm:px-12 sm:py-12">
+      <div className="mb-8 flex items-center gap-2 sm:-mt-10 sm:-ml-2 sm:mb-10">
         <Image src="/images/logo.png" alt="MeetFlow AI" width={60} height={60} priority />
-        <span className="text-[25px] font-bold text-[#3B5BFF]">MeetFlow AI</span>
+        <span className="text-[22px] font-bold text-[#3B5BFF] sm:text-[25px]">MeetFlow AI</span>
       </div>
 
-      <h2 className="-mt-5 text-[35px] font-bold tracking-tight text-[#3B5BFF]">
+      <h2 className="text-[28px] font-bold tracking-tight text-[#3B5BFF] sm:-mt-5 sm:text-[35px]">
         Create your account
       </h2>
-      <p className="-mt-1.5 text-[20px] text-[#6B7280]">
+      <p className="mt-1.5 text-base text-[#6B7280] sm:text-[20px]">
         Join 12,000+ teams already using MeetFlow
       </p>
 
       <form onSubmit={handleSubmit}>
-        <div className="mt-8 grid grid-cols-2 gap-6">
+        <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2">
           <div>
             <label className="mb-2 block font-semibold">First name</label>
             <input
@@ -176,7 +176,7 @@ export default function RegisterForm() {
           </div>
         </div>
 
-        <div className="mt-8 grid grid-cols-2 gap-x-8 gap-y-4 text-[15px]">
+        <div className="mt-8 grid grid-cols-1 gap-x-8 gap-y-4 text-[15px] sm:grid-cols-2">
           {[
             { ok: hasLength, label: `${passwordMinLength}+ characters` },
             { ok: hasUppercase, label: "Uppercase letter" },

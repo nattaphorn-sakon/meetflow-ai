@@ -115,7 +115,7 @@ export default function AdminReportsPage() {
         </p>
       </div>
 
-      <div className="grid grid-cols-3 gap-4 xl:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6 xl:gap-4">
         {[
           { label: "Users", value: summary?.users, icon: Users },
           { label: "Workspaces", value: summary?.workspaces, icon: FolderKanban },
@@ -146,7 +146,7 @@ export default function AdminReportsPage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {REPORTS.map((item) => (
             <button
               key={item.id}

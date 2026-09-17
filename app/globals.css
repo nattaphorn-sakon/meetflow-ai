@@ -35,11 +35,13 @@ html.dark {
 body {
   background: var(--mf-page);
   color: var(--mf-text);
+  overflow-x: hidden;
 }
 
 .app-shell {
   background-color: var(--mf-page);
   color: var(--mf-text);
+  overflow-x: hidden;
 }
 
 /*

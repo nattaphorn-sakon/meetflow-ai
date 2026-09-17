@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
-import { Search, Bell, Plus, Command } from "lucide-react";
+import { Search, Bell, Plus, Command, Menu } from "lucide-react";
 
 import UserAvatar from "@/app/components/ui/UserAvatar";
 import BackButton from "@/app/components/BackButton";
@@ -12,7 +12,11 @@ import { useAuth } from "@/app/context/AuthContext";
 import { getUserInitials } from "@/app/lib/avatar";
 import { shouldShowBackButton } from "@/app/lib/navigation-history";
 
-export default function Topbar() {
+type TopbarProps = {
+  onMenuClick?: () => void;
+};
+
+export default function Topbar({ onMenuClick }: TopbarProps) {
   const pathname = usePathname();
   const router = useRouter();
   const { unreadCount } = useApp();
@@ -42,19 +46,29 @@ export default function Topbar() {
   };
 
   return (
-    <header className="flex h-[72px] shrink-0 items-center justify-between gap-4 border-b border-[var(--mf-border)] bg-[var(--mf-card)] px-6">
-      <div className="flex min-w-0 items-center gap-2">
+    <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-[var(--mf-border)] bg-[var(--mf-card)] px-3 sm:h-[72px] sm:gap-4 sm:px-6">
+      <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+        {onMenuClick ? (
+          <button
+            type="button"
+            onClick={onMenuClick}
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-gray-600 transition hover:bg-gray-100 lg:hidden"
+            aria-label="Open menu"
+          >
+            <Menu size={22} />
+          </button>
+        ) : null}
         <BackButton label="Back" />
         {shouldShowBackButton(pathname) ? null : (
-          <h1 className="truncate text-xl font-semibold text-[var(--mf-text)]">
+          <h1 className="truncate text-lg font-semibold text-[var(--mf-text)] sm:text-xl">
             {getPageTitle()}
           </h1>
         )}
       </div>
 
-      <div className="flex items-center gap-4">
+      <div className="flex shrink-0 items-center gap-1.5 sm:gap-4">
         <form
-          className="relative"
+          className="relative hidden md:block"
           onSubmit={(event) => {
             event.preventDefault();
             const next = query.trim();
@@ -69,7 +83,7 @@ export default function Topbar() {
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Quick search..."
-            className="h-10 w-[320px] rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] pl-10 pr-12 text-sm outline-none transition focus:border-[#3B5BFF] focus:ring-1 focus:ring-[#3B5BFF]/20"
+            className="h-10 w-[200px] rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] pl-10 pr-12 text-sm outline-none transition focus:border-[#3B5BFF] focus:ring-1 focus:ring-[#3B5BFF]/20 lg:w-[320px]"
           />
           <div className="absolute right-3 top-1/2 flex -translate-y-1/2 items-center rounded-md bg-gray-100 px-1.5 py-0.5 text-xs text-gray-500">
             <Command size={11} />
@@ -77,11 +91,20 @@ export default function Topbar() {
         </form>
 
         <Link
+          href="/search"
+          className="flex h-10 w-10 items-center justify-center rounded-xl text-gray-600 transition hover:bg-gray-100 md:hidden"
+          aria-label="Search"
+        >
+          <Search size={20} />
+        </Link>
+
+        <Link
           href="/meetings/new"
-          className="flex h-10 items-center gap-2 rounded-xl bg-[#3B5BFF] px-4 text-sm font-semibold text-white shadow-sm shadow-blue-100/20 transition hover:bg-[#244BFF]"
+          className="flex h-10 items-center justify-center gap-2 rounded-xl bg-[#3B5BFF] px-3 text-sm font-semibold text-white shadow-sm shadow-blue-100/20 transition hover:bg-[#244BFF] sm:px-4"
+          aria-label="New Meeting"
         >
           <Plus size={16} />
-          New Meeting
+          <span className="hidden sm:inline">New Meeting</span>
         </Link>
 
         <Link

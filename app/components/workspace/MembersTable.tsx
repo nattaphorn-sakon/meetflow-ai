@@ -216,9 +216,9 @@ export default function MembersTable() {
 
   return (
     <div className="min-h-[240px] w-full min-w-0 overflow-visible rounded-3xl border border-gray-200 bg-white shadow-sm">
-      <div className="flex items-center justify-between border-b border-gray-100 p-6">
-        <div>
-          <h2 className="text-xl font-semibold text-gray-900">
+      <div className="flex flex-col gap-4 border-b border-gray-100 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+        <div className="min-w-0">
+          <h2 className="text-lg font-semibold text-gray-900 sm:text-xl">
             {activeWorkspace?.name ?? "Workspace"} Members
           </h2>
           <p className="mt-1 text-sm text-gray-500">
@@ -232,7 +232,7 @@ export default function MembersTable() {
               setError("");
               setInviteOpen(true);
             }}
-            className="flex h-11 items-center rounded-full bg-blue-600 px-5 text-sm font-medium text-white transition hover:bg-blue-700"
+            className="flex h-11 min-h-11 w-full items-center justify-center rounded-full bg-blue-600 px-5 text-sm font-medium text-white transition hover:bg-blue-700 sm:w-auto"
           >
             <Plus className="mr-2 h-4 w-4" />
             Invite Member
@@ -294,8 +294,8 @@ export default function MembersTable() {
         </div>
       ) : null}
 
-      <div className={`w-full min-w-0 overflow-visible ${membersLoading ? "opacity-60" : ""}`}>
-        <table className="w-full table-fixed">
+      <div className={`w-full min-w-0 overflow-x-auto ${membersLoading ? "opacity-60" : ""}`}>
+        <table className="w-full min-w-[640px] table-fixed">
           <colgroup>
             <col className="w-[46%]" />
             <col className="w-[18%]" />
