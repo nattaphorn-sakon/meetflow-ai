@@ -48,38 +48,58 @@ export default function RegisterForm() {
   const hasNumberOrSymbol = /[0-9!@#$%^&*(),.?":{}|<>]/.test(password);
   const passwordsMatch = password !== "" && password === confirmPassword;
 
-  const handleSubmit = async (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!allowRegistration) {
       setError("New registrations are currently disabled.");
       return;
     }
-    if (!firstName.trim() || !lastName.trim()) {
+    const formData = new FormData(event.currentTarget);
+    const nextFirstName = String(formData.get("firstName") ?? firstName).trim();
+    const nextLastName = String(formData.get("lastName") ?? lastName).trim();
+    const nextEmail = String(formData.get("email") ?? email).trim().toLowerCase();
+    const nextPassword = String(formData.get("password") ?? password);
+    const nextConfirmPassword = String(
+      formData.get("confirmPassword") ?? confirmPassword
+    );
+    setFirstName(nextFirstName);
+    setLastName(nextLastName);
+    setEmail(nextEmail);
+    setPassword(nextPassword);
+    setConfirmPassword(nextConfirmPassword);
+
+    const nextHasLength = nextPassword.length >= passwordMinLength;
+    const nextHasUppercase = /[A-Z]/.test(nextPassword);
+    const nextHasNumberOrSymbol = /[0-9!@#$%^&*(),.?":{}|<>]/.test(nextPassword);
+    const nextPasswordsMatch =
+      nextPassword !== "" && nextPassword === nextConfirmPassword;
+
+    if (!nextFirstName || !nextLastName) {
       setError("First name and last name are required.");
       return;
     }
-    if (!email.trim()) {
+    if (!nextEmail) {
       setError("Work email is required.");
       return;
     }
-    if (!isValidEmail(email)) {
+    if (!isValidEmail(nextEmail)) {
       setError("Enter a valid email address.");
       return;
     }
-    if (!hasLength || !hasUppercase || !hasNumberOrSymbol) {
+    if (!nextHasLength || !nextHasUppercase || !nextHasNumberOrSymbol) {
       setError("Password does not meet the requirements.");
       return;
     }
-    if (!passwordsMatch) {
+    if (!nextPasswordsMatch) {
       setError("Passwords do not match.");
       return;
     }
     setSubmitting(true);
     const result = await register({
-      firstName: firstName.trim(),
-      lastName: lastName.trim(),
-      email: email.trim().toLowerCase(),
-      password,
+      firstName: nextFirstName,
+      lastName: nextLastName,
+      email: nextEmail,
+      password: nextPassword,
     });
     setSubmitting(false);
     if (result) {
@@ -109,6 +129,8 @@ export default function RegisterForm() {
           <div>
             <label className="mb-2 block font-semibold">First name</label>
             <input
+              name="firstName"
+              autoComplete="given-name"
               value={firstName}
               onChange={(event) => setFirstName(event.target.value)}
               className="h-14 w-full rounded-full border border-[#E5E7EB] bg-white px-6 text-[16px] outline-none transition-all duration-200 focus:border-[#3B5BFF] focus:ring-4 focus:ring-blue-100"
@@ -118,6 +140,8 @@ export default function RegisterForm() {
           <div>
             <label className="mb-2 block font-semibold">Last name</label>
             <input
+              name="lastName"
+              autoComplete="family-name"
               value={lastName}
               onChange={(event) => setLastName(event.target.value)}
               className="h-14 w-full rounded-full border border-[#E5E7EB] bg-white px-6 text-[16px] outline-none transition-all duration-200 focus:border-[#3B5BFF] focus:ring-4 focus:ring-blue-100"
@@ -129,6 +153,9 @@ export default function RegisterForm() {
         <div className="mt-6">
           <label className="mb-2 block font-semibold">Work email</label>
           <input
+            type="email"
+            name="email"
+            autoComplete="email"
             value={email}
             onChange={(event) => setEmail(event.target.value)}
             className="h-14 w-full rounded-full border border-[#E5E7EB] bg-white px-6 text-[16px] outline-none transition-all duration-200 focus:border-[#3B5BFF] focus:ring-4 focus:ring-blue-100"
@@ -141,6 +168,8 @@ export default function RegisterForm() {
           <div className="relative">
             <input
               type={showPassword ? "text" : "password"}
+              name="password"
+              autoComplete="new-password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               placeholder="Enter your password"
@@ -161,6 +190,8 @@ export default function RegisterForm() {
           <div className="relative">
             <input
               type={showConfirmPassword ? "text" : "password"}
+              name="confirmPassword"
+              autoComplete="new-password"
               value={confirmPassword}
               onChange={(event) => setConfirmPassword(event.target.value)}
               placeholder="Re-enter password"

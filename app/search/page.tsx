@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   Search,
@@ -37,7 +37,7 @@ const categories = [
   },
 ];
 
-export default function SearchPage() {
+function SearchPageContent() {
   const router = useRouter();
   const { projects, meetings, tasks, directory, activeWorkspace } = useApp();
   const [activeTab, setActiveTab] = useState("All");
@@ -152,14 +152,6 @@ export default function SearchPage() {
 
   return (
     <div className="search-page">
-      {/* PAGE HEADER */}
-      <div className="page-header">
-        <div>
-          <h1>Search</h1>
-          <p>Find projects, meetings, and tasks</p>
-        </div>
-      </div>
-
       {/* SEARCH INPUT BAR */}
       <div className="search-box">
         <Search className="search-icon" size={18} strokeWidth={2} />
@@ -294,32 +286,6 @@ export default function SearchPage() {
         .search-page {
           width: 100%;
           color: #374151;
-        }
-
-        /* =========================
-           PAGE HEADER
-        ========================== */
-        .page-header {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          margin-bottom: 24px;
-        }
-
-        .page-header h1 {
-          margin: 0;
-          color: #374151;
-          font-size: 28px;
-          line-height: 1.2;
-          font-weight: 800;
-          letter-spacing: -0.5px;
-        }
-
-        .page-header p {
-          margin: 6px 0 0;
-          color: #6b7280;
-          font-size: 14px;
-          font-weight: 400;
         }
 
         /* =========================
@@ -569,13 +535,11 @@ export default function SearchPage() {
           color: var(--mf-muted);
         }
 
-        :global(html.dark) .page-header h1,
         :global(html.dark) .category-title,
         :global(html.dark) .reports-link-content h3 {
           color: var(--mf-text);
         }
 
-        :global(html.dark) .page-header p,
         :global(html.dark) .category-count,
         :global(html.dark) .reports-link-content p,
         :global(html.dark) .recent-header {
@@ -623,5 +587,13 @@ export default function SearchPage() {
         }
       `}</style>
     </div>
+  );
+}
+
+export default function SearchPage() {
+  return (
+    <Suspense fallback={<div className="p-4 text-sm text-gray-500">Loading search...</div>}>
+      <SearchPageContent />
+    </Suspense>
   );
 }

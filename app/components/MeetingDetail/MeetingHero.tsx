@@ -4,9 +4,12 @@ import { Calendar, Clock3, Users, Play } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { Meeting } from "@/app/types";
+import { useAuth } from "@/app/context/AuthContext";
+import { useToast } from "@/app/components/ui/Toast";
 import { useClockTime } from "@/app/hooks/useClockTime";
 import { formatMeetingDate } from "@/app/lib/time";
 import { meetingLifecycle } from "@/app/lib/meeting-status";
+import { sameUserId, toUserId } from "@/lib/user-id";
 import MeetingLifecycleBadge from "@/app/components/meetings/MeetingLifecycleBadge";
 
 type MeetingHeroProps = {
@@ -19,12 +22,26 @@ export default function MeetingHero({
   onDelete,
 }: MeetingHeroProps) {
   const router = useRouter();
+  const { user } = useAuth();
+  const { showToast } = useToast();
   const formatTime = useClockTime();
   const [starting, setStarting] = useState(false);
   const life = meetingLifecycle(meeting.status);
   const actionLabel = life === "ENDED" ? "Resume Meeting" : "Join";
+  const currentUserId = toUserId(user?.userId) ?? toUserId(user?.id);
+  const canJoin = Boolean(
+    currentUserId &&
+      (sameUserId(currentUserId, meeting.createdBy) ||
+        meeting.members.some((member) =>
+          sameUserId(member.userId, currentUserId)
+        ))
+  );
 
   const goToRoom = () => {
+    if (!canJoin) {
+      showToast("You are not a participant of this meeting", "error");
+      return;
+    }
     setStarting(true);
     router.push(`/meetings/${meeting.id}/room`);
   };
@@ -44,9 +61,7 @@ export default function MeetingHero({
                 {meeting.title}
               </h1>
               <div className="mt-2 flex flex-wrap items-center gap-3">
-                <p className="text-gray-500">
-                  {meeting.project}
-                </p>
+                <p className="text-gray-500">{meeting.project}</p>
                 <MeetingLifecycleBadge status={meeting.status} />
               </div>
             </div>
@@ -67,24 +82,24 @@ export default function MeetingHero({
           </div>
         </div>
         <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-start">
-        <button
-          type="button"
-          disabled={starting}
-          onClick={() => goToRoom()}
-          className="flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-blue-600 px-8 py-3 font-semibold text-white transition hover:bg-blue-700 sm:w-auto sm:py-4"
-        >
-          <Play size={18} />
-          {actionLabel}
-        </button>
-        {onDelete && (
           <button
             type="button"
-            onClick={onDelete}
-            className="min-h-11 w-full rounded-2xl border border-red-200 px-6 py-3 font-semibold text-red-600 sm:w-auto sm:py-4"
+            disabled={starting}
+            onClick={() => goToRoom()}
+            className="flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-blue-600 px-8 py-3 font-semibold text-white transition hover:bg-blue-700 sm:w-auto sm:py-4"
           >
-            Delete
+            <Play size={18} />
+            {actionLabel}
           </button>
-        )}
+          {onDelete && (
+            <button
+              type="button"
+              onClick={onDelete}
+              className="min-h-11 w-full rounded-2xl border border-red-200 px-6 py-3 font-semibold text-red-600 sm:w-auto sm:py-4"
+            >
+              Delete
+            </button>
+          )}
         </div>
       </div>
     </div>

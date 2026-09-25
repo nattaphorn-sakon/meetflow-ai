@@ -175,12 +175,8 @@ export default function ReportsPage() {
 
   return (
     <div className="reports-page">
-      <div className="page-header">
-        <div>
-          <h1>Reports</h1>
-          <p>Meeting analytics and performance insights</p>
-        </div>
-        <div className="flex items-center gap-3">
+      <div className="page-toolbar">
+        <div className="flex flex-wrap items-center gap-3">
           <div className="relative" ref={projectMenuRef}>
             <button
               type="button"
@@ -354,30 +350,13 @@ export default function ReportsPage() {
 
 
         /* =========================
-           PAGE HEADER
+           PAGE TOOLBAR
         ========================== */
 
-        .page-header {
+        .page-toolbar {
           display: flex;
           align-items: center;
-          justify-content: space-between;
-          margin-bottom: 24px;
-        }
-
-        .page-header h1 {
-          margin: 0;
-          color: #374151;
-          font-size: 28px;
-          line-height: 1.2;
-          font-weight: 800;
-          letter-spacing: -0.5px;
-        }
-
-        .page-header p {
-          margin: 6px 0 0;
-          color: #6b7280;
-          font-size: 14px;
-          font-weight: 400;
+          margin-bottom: 16px;
         }
 
 
@@ -760,10 +739,8 @@ export default function ReportsPage() {
 
         @media (max-width: 1100px) {
 
-          .page-header {
-            flex-direction: column;
+          .page-toolbar {
             align-items: flex-start;
-            gap: 12px;
           }
 
           .stats-grid {
@@ -778,10 +755,6 @@ export default function ReportsPage() {
 
 
         @media (max-width: 650px) {
-
-          .page-header h1 {
-            font-size: 22px;
-          }
 
           .stats-grid {
             grid-template-columns: 1fr;
@@ -801,7 +774,6 @@ export default function ReportsPage() {
           color: var(--mf-muted);
         }
 
-        :global(html.dark) .page-header h1,
         :global(html.dark) .stat-number,
         :global(html.dark) .card h2,
         :global(html.dark) .status-value,
@@ -809,7 +781,6 @@ export default function ReportsPage() {
           color: var(--mf-text);
         }
 
-        :global(html.dark) .page-header p,
         :global(html.dark) .stat-title,
         :global(html.dark) .y-label,
         :global(html.dark) .x-label,

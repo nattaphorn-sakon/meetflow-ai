@@ -35,9 +35,9 @@ export default function MeetingHeader() {
       </div>
       <Link
         href="/meetings/new"
-        className="flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-blue-600 px-6 py-3 font-medium text-white transition hover:bg-blue-700 sm:w-auto sm:py-4"
+        className="flex h-11 w-full items-center justify-center gap-2 rounded-2xl bg-blue-600 px-5 text-sm font-medium text-white transition hover:bg-blue-700 sm:w-auto"
       >
-        <Plus size={18} />
+        <Plus size={16} />
         Schedule Meeting
       </Link>
     </div>

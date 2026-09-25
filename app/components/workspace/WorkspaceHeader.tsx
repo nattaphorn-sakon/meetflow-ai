@@ -50,9 +50,9 @@ export default function WorkspaceHeader() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="flex h-12 min-h-11 w-full items-center justify-center rounded-full bg-blue-600 px-7 text-base font-semibold text-white transition hover:bg-blue-700 sm:w-auto"
+        className="flex h-11 w-full items-center justify-center rounded-full bg-blue-600 px-5 text-sm font-semibold text-white transition hover:bg-blue-700 sm:w-auto"
       >
-        <Plus className="mr-2 h-5 w-5" />
+        <Plus className="mr-2 h-4 w-4" />
         New Workspace
       </button>
 

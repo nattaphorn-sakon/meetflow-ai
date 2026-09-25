@@ -1,6 +1,6 @@
 "use client";
 
-import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   Suspense,
   useCallback,
@@ -79,6 +79,7 @@ function MeetingRoomInner({ compact = false }: { compact?: boolean }) {
     meetingStatusEvent,
   } = useRealtime();
   const { showToast } = useToast();
+  const { closeActiveMeeting } = useActiveMeeting();
   const {
     stream,
     outgoingStream,
@@ -306,6 +307,7 @@ function MeetingRoomInner({ compact = false }: { compact?: boolean }) {
       stopAll();
       leaveMeetingPresence(roomId);
       notifyMeetingEnded(roomId);
+      closeActiveMeeting();
       showToast("You left the meeting");
       router.push(`/meetings/${meeting.id}`);
     } catch (error) {
@@ -359,19 +361,11 @@ function MeetingRoomInner({ compact = false }: { compact?: boolean }) {
   );
 }
 
-function ActiveMeetingRoute() {
+function MeetingRoomEntry() {
   const params = useParams<{ id: string | string[] }>();
+  const pathname = usePathname();
   const meetingId = asRoomId(parseRouteId(params.id));
   const { openActiveMeeting } = useActiveMeeting();
-
-  useEffect(() => {
-    if (meetingId) openActiveMeeting(meetingId);
-  }, [meetingId, openActiveMeeting]);
-
-  return <div className="h-screen bg-slate-50 dark:bg-[#0b101b]" />;
-}
-
-function MeetingRoomEntry() {
   const searchParams = useSearchParams();
   const embedded = searchParams.get("embedded") === "1";
   const compact = useSyncExternalStore(
@@ -383,8 +377,21 @@ function MeetingRoomEntry() {
     () => false
   );
 
+  // Keep the persistent PiP session linked, but render the room in the
+  // top-level page (not only inside an iframe) so mobile browsers can
+  // grant camera/microphone permissions reliably.
   useEffect(() => {
-    if (!embedded) return;
+    if (!meetingId) return;
+    if (
+      pathname !== `/meetings/${meetingId}/room` &&
+      pathname !== `/meetings/${meetingId}/room/`
+    ) {
+      return;
+    }
+    openActiveMeeting(meetingId);
+  }, [meetingId, openActiveMeeting, pathname]);
+
+  useEffect(() => {
     const previousHtmlOverflow = document.documentElement.style.overflow;
     const previousBodyOverflow = document.body.style.overflow;
     document.documentElement.style.overflow = "hidden";
@@ -393,13 +400,16 @@ function MeetingRoomEntry() {
       document.documentElement.style.overflow = previousHtmlOverflow;
       document.body.style.overflow = previousBodyOverflow;
     };
-  }, [embedded]);
+  }, []);
 
-  if (!embedded) {
-    return <ActiveMeetingRoute />;
-  }
   return (
-    <div className="fixed inset-0 z-50 overflow-hidden bg-slate-50 dark:bg-[#0b101b]">
+    <div
+      className={
+        embedded
+          ? "fixed inset-0 z-50 overflow-hidden bg-slate-50 dark:bg-[#0b101b]"
+          : "fixed inset-0 z-40 overflow-hidden bg-slate-50 dark:bg-[#0b101b]"
+      }
+    >
       <MeetingRoomProvider>
         <MeetingRoomInner compact={compact} />
       </MeetingRoomProvider>

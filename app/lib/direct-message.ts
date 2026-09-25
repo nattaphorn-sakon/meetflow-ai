@@ -2,6 +2,19 @@ import type { DirectMessageDto } from "@/app/lib/api";
 
 export const MAX_DIRECT_MESSAGE_LENGTH = 2000;
 
+const IMAGE_EXT = /\.(jpg|jpeg|png|webp|gif)$/i;
+
+export function isImageAttachment(
+  attachment:
+    | { type?: string | null; name?: string | null; url?: string | null }
+    | null
+    | undefined
+): boolean {
+  if (!attachment) return false;
+  if ((attachment.type || "").toLowerCase().startsWith("image/")) return true;
+  return IMAGE_EXT.test(attachment.name || "") || IMAGE_EXT.test(attachment.url || "");
+}
+
 function asId(value: unknown): number {
   const id = Number(value);
   return Number.isInteger(id) && id > 0 ? id : 0;

@@ -65,6 +65,7 @@ export type MeetingRecord = {
   status: string;
   live_started_at: string | null;
   live_ended_at: string | null;
+  created_at: string | null;
   created_by: number;
   creator: {
     user_id: number;
@@ -83,6 +84,8 @@ async function meetingIdColumn() {
 }
 
 async function meetingVisibilitySql(alias = "m") {
+  // List/browse: creator, explicit participants, or members of the meeting's
+  // project/workspace can see cards. Entering the room stays invitation-only.
   const meetingCols = await getColumns("meetings");
   const projectCols = await getColumns("projects");
   const idCol = (await meetingIdColumn()) ?? "meeting_id";
@@ -295,6 +298,7 @@ export async function mapMeeting(
       ? asString(row.live_started_at)
       : null,
     live_ended_at: row.live_ended_at ? asString(row.live_ended_at) : null,
+    created_at: row.created_at ? asString(row.created_at) : null,
     created_by: createdBy,
     creator,
     participants: ordered,
@@ -505,9 +509,14 @@ export async function createMeeting(
       meetingId: id,
       userIds: savedIds,
     });
-    for (const invitedId of invitedUserIds) {
-      if (!savedIds.some((savedId) => sameUserId(savedId, invitedId))) {
-        throw new HttpError(500, "Invited participant was not saved");
+    for (const expectedId of participantIds) {
+      if (!savedIds.some((savedId) => sameUserId(savedId, expectedId))) {
+        throw new HttpError(
+          500,
+          sameUserId(expectedId, userId)
+            ? "Meeting host was not saved as a participant"
+            : "Invited participant was not saved"
+        );
       }
     }
 

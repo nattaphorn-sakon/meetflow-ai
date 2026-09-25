@@ -20,7 +20,11 @@ import {
 import UserAvatar from "@/app/components/ui/UserAvatar";
 import { useDirectChat } from "@/app/hooks/useDirectChat";
 import { api } from "@/app/lib/api";
-import { MAX_DIRECT_MESSAGE_LENGTH } from "@/app/lib/direct-message";
+import {
+  isImageAttachment,
+  MAX_DIRECT_MESSAGE_LENGTH,
+} from "@/app/lib/direct-message";
+import { servedUploadUrl } from "@/app/lib/upload-url";
 
 export type ChatPeer = {
   id: number;
@@ -94,6 +98,8 @@ export default function DirectMessagePane({
     updateTyping,
   } = useDirectChat(peer.id, currentUserId);
   const [text, setText] = useState("");
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
+  const [pendingPreview, setPendingPreview] = useState<string | null>(null);
   const [online, setOnline] = useState<boolean | null>(peer.online ?? null);
   const [lastSeenAt, setLastSeenAt] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -122,25 +128,62 @@ export default function DirectMessagePane({
     node.scrollTop = node.scrollHeight;
   }, [messages, peerTyping]);
 
+  const clearPending = () => {
+    setPendingPreview((current) => {
+      if (current) URL.revokeObjectURL(current);
+      return null;
+    });
+    setPendingFile(null);
+  };
+
+  const stageFile = (file: File | undefined) => {
+    if (!file || sending) return;
+    setPendingPreview((current) => {
+      if (current) URL.revokeObjectURL(current);
+      return isImageAttachment({
+        type: file.type,
+        name: file.name,
+      })
+        ? URL.createObjectURL(file)
+        : null;
+    });
+    setPendingFile(file);
+  };
+
+  useEffect(() => {
+    setText("");
+    clearPending();
+  }, [peer.id]);
+
+  useEffect(() => {
+    return () => {
+      setPendingPreview((current) => {
+        if (current) URL.revokeObjectURL(current);
+        return null;
+      });
+    };
+  }, []);
+
   const submit = async () => {
+    if (sending) return;
+    if (pendingFile) {
+      const sent = await sendAttachment(pendingFile, text.trim());
+      if (!sent) return;
+      clearPending();
+      setText("");
+      onActivity();
+      return;
+    }
     const message = text.trim();
-    if (!message || sending) return;
+    if (!message) return;
     const sent = await send(message);
     if (!sent) return;
     setText("");
     onActivity();
   };
 
-  const sendFile = async (file: File | undefined) => {
-    if (!file || sending) return;
-    const sent = await sendAttachment(file, text.trim());
-    if (!sent) return;
-    setText("");
-    onActivity();
-  };
-
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-white">
+    <div className="flex h-full min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden bg-white">
       <header
         onPointerDown={onHeaderPointerDown}
         className={`flex h-[72px] shrink-0 items-center gap-3 border-b px-5 ${
@@ -262,7 +305,7 @@ export default function DirectMessagePane({
               const grouped =
                 !showTime && previous?.senderUserId === message.senderUserId;
               const isLatest = index === messages.length - 1;
-              const image = message.attachment?.type.startsWith("image/");
+              const image = isImageAttachment(message.attachment);
               return (
                 <div key={message.id}>
                   {showTime ? (
@@ -271,40 +314,42 @@ export default function DirectMessagePane({
                     </p>
                   ) : null}
                   <div
-                    className={`flex items-end gap-2 ${
+                    className={`flex min-w-0 items-end gap-2 ${
                       mine ? "flex-row-reverse" : ""
                     } ${grouped ? "mt-0" : "mt-2"}`}
                   >
-                    <div className="h-8 w-8 shrink-0">
-                      {!mine && !grouped ? (
-                        <UserAvatar
-                          profileLink={false}
-                          userId={message.sender.id}
-                          src={message.sender.avatar}
-                          name={message.sender.name}
-                          className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full text-[10px] font-semibold text-white"
-                        />
-                      ) : null}
-                    </div>
-                    <div className={`max-w-[65%] ${mine ? "text-right" : ""}`}>
+                    {!mine ? (
+                      <div className="h-8 w-8 shrink-0">
+                        {!grouped ? (
+                          <UserAvatar
+                            profileLink={false}
+                            userId={message.sender.id}
+                            src={message.sender.avatar}
+                            name={message.sender.name}
+                            className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full text-[10px] font-semibold text-white"
+                          />
+                        ) : null}
+                      </div>
+                    ) : null}
+                    <div className={`min-w-0 max-w-[65%] ${mine ? "text-right" : ""}`}>
                       {message.attachment ? (
                         image ? (
                           <a
-                            href={message.attachment.url}
+                            href={servedUploadUrl(message.attachment.url)}
                             target="_blank"
                             rel="noreferrer"
-                            className="block overflow-hidden rounded-2xl border border-slate-200 bg-slate-100"
+                            className="block min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-slate-100"
                           >
                             {/* eslint-disable-next-line @next/next/no-img-element */}
                             <img
-                              src={message.attachment.url}
+                              src={servedUploadUrl(message.attachment.url)}
                               alt={message.attachment.name}
-                              className="max-h-80 w-full object-cover"
+                              className="block h-auto max-h-64 w-full max-w-full object-contain"
                             />
                           </a>
                         ) : (
                           <a
-                            href={message.attachment.url}
+                            href={servedUploadUrl(message.attachment.url)}
                             target="_blank"
                             rel="noreferrer"
                             download={message.attachment.name}
@@ -384,7 +429,7 @@ export default function DirectMessagePane({
       </div>
 
       <form
-        className="shrink-0 px-5 pb-5 pt-2"
+        className="min-w-0 shrink-0 overflow-hidden px-5 pb-5 pt-2"
         onSubmit={(event) => {
           event.preventDefault();
           void submit();
@@ -399,7 +444,7 @@ export default function DirectMessagePane({
           accept=".jpg,.jpeg,.png,.webp,.gif,image/*"
           className="hidden"
           onChange={(event) => {
-            void sendFile(event.target.files?.[0]);
+            stageFile(event.target.files?.[0]);
             event.target.value = "";
           }}
         />
@@ -409,10 +454,39 @@ export default function DirectMessagePane({
           accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.csv,.zip"
           className="hidden"
           onChange={(event) => {
-            void sendFile(event.target.files?.[0]);
+            stageFile(event.target.files?.[0]);
             event.target.value = "";
           }}
         />
+        {pendingFile ? (
+          <div className="mb-2 flex min-w-0">
+            <div className="relative h-16 w-16 shrink-0">
+              {pendingPreview ? (
+                <div className="h-16 w-16 overflow-hidden rounded-xl bg-slate-100">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={pendingPreview}
+                    alt=""
+                    className="h-full w-full object-cover"
+                  />
+                </div>
+              ) : (
+                <span className="flex h-16 w-16 items-center justify-center rounded-xl bg-slate-100 text-slate-500">
+                  <FileText size={20} />
+                </span>
+              )}
+              <button
+                type="button"
+                disabled={sending}
+                onClick={clearPending}
+                className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-slate-800 text-white shadow-sm transition hover:bg-slate-700 disabled:opacity-50"
+                aria-label="Remove attachment"
+              >
+                <X size={12} />
+              </button>
+            </div>
+          </div>
+        ) : null}
         <div className="flex items-end gap-2 rounded-3xl border border-slate-300 bg-white px-3 py-2 focus-within:border-[#5865F2] focus-within:ring-1 focus-within:ring-[#5865F2]">
           <button
             type="button"
@@ -456,7 +530,7 @@ export default function DirectMessagePane({
           />
           <button
             type="submit"
-            disabled={sending || !text.trim()}
+            disabled={sending || (!text.trim() && !pendingFile)}
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#5865F2] text-white transition hover:bg-[#4752C4] disabled:bg-slate-200 disabled:text-slate-400"
             aria-label="Send message"
           >

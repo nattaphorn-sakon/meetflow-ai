@@ -33,7 +33,6 @@ export default function NotificationsPage() {
     markNotificationRead,
     markAllNotificationsRead,
     deleteNotification,
-    clearNotifications,
     refresh,
     ensureActiveWorkspace,
     acceptWorkspaceInvitation,
@@ -47,7 +46,6 @@ export default function NotificationsPage() {
   const [busy, setBusy] = useState<{ id: number; kind: BusyKind } | null>(
     null
   );
-  const [clearOpen, setClearOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<NotificationItem | null>(
     null
   );
@@ -343,11 +341,6 @@ export default function NotificationsPage() {
 
   return (
     <div className="notifications-container">
-      <div className="page-header">
-        <h1>Notifications</h1>
-        <p>{unreadCount} unread</p>
-      </div>
-
       <div className="filter-buttons">
         <button
           className={`filter-btn ${filter === "all" ? "active" : ""}`}
@@ -369,13 +362,6 @@ export default function NotificationsPage() {
           onClick={markAllNotificationsRead}
         >
           Mark all as read
-        </button>
-        <button
-          className="filter-btn"
-          type="button"
-          onClick={() => setClearOpen(true)}
-        >
-          Clear history
         </button>
       </div>
 
@@ -455,16 +441,6 @@ export default function NotificationsPage() {
       />
 
       <ConfirmDialog
-        isOpen={clearOpen}
-        onClose={() => setClearOpen(false)}
-        onConfirm={() => void clearNotifications()}
-        title="Clear notification history?"
-        message="This will permanently remove your notifications."
-        confirmLabel="Clear"
-        cancelLabel="Cancel"
-      />
-
-      <ConfirmDialog
         isOpen={Boolean(pendingDelete)}
         onClose={() => {
           if (deletingId) return;
@@ -482,15 +458,11 @@ export default function NotificationsPage() {
 
       <style jsx>{`
         .notifications-container { width: 100%; }
-        .page-header h1 { font-size: 20px; font-weight: 700; color: #111827; margin: 0 0 4px 0; }
-        .page-header p { font-size: 13px; color: #6b7280; margin: 0 0 20px 0; }
         .filter-buttons { display: flex; gap: 10px; margin-bottom: 24px; flex-wrap: wrap; }
         .filter-btn { padding: 7px 20px; border-radius: 20px; font-size: 13px; font-weight: 500; border: 1px solid #e5e7eb; background: #ffffff; color: #374151; cursor: pointer; }
         .filter-btn.active { background-color: #3b52f6; color: #ffffff; border-color: #3b52f6; font-weight: 600; }
         .notifications-list { display: flex; flex-direction: column; gap: 12px; }
 
-        :global(html.dark) .page-header h1 { color: var(--mf-text); }
-        :global(html.dark) .page-header p { color: var(--mf-muted); }
         :global(html.dark) .filter-btn {
           background: var(--mf-card);
           border-color: var(--mf-border);

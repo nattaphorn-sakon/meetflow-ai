@@ -43,11 +43,37 @@ export async function POST(request: Request) {
 
     const passwordHash = await hashPassword(password);
 
-    await pool.execute<ResultSetHeader>(
+    const [insertResult] = await pool.execute<ResultSetHeader>(
       `INSERT INTO users (full_name, email, password_hash, role, status)
        VALUES (?, ?, ?, 'user', 'active')`,
       [full_name, email, passwordHash]
     );
+
+    if (!insertResult.insertId || insertResult.affectedRows !== 1) {
+      console.error("[AUTH] register insert did not persist", {
+        email,
+        affectedRows: insertResult.affectedRows,
+        insertId: insertResult.insertId,
+      });
+      return jsonError("Unable to create account", 500);
+    }
+
+    const [createdRows] = await pool.execute<RowDataPacket[]>(
+      `SELECT user_id FROM users WHERE user_id = ? AND LOWER(TRIM(email)) = ? LIMIT 1`,
+      [insertResult.insertId, email]
+    );
+    if (!createdRows[0]) {
+      console.error("[AUTH] register insert missing on read-back", {
+        email,
+        insertId: insertResult.insertId,
+      });
+      return jsonError("Unable to create account", 500);
+    }
+
+    console.info("[AUTH] register ok", {
+      userId: Number(createdRows[0].user_id),
+      email,
+    });
 
     return NextResponse.json(
       {

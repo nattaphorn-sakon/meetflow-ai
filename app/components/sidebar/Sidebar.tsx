@@ -136,10 +136,11 @@ export default function Sidebar({
             onNavigate={onMobileClose}
           />
           <SidebarItem
-            href="/search"
-            title="Search"
-            icon={Search}
-            active={pathname.startsWith("/search")}
+            href="/chat"
+            title="Chat"
+            icon={MessageCircle}
+            active={pathname.startsWith("/chat")}
+            badge={unreadDirectMessageCount}
             onNavigate={onMobileClose}
           />
           <SidebarItem
@@ -151,11 +152,10 @@ export default function Sidebar({
             onNavigate={onMobileClose}
           />
           <SidebarItem
-            href="/chat"
-            title="Chat"
-            icon={MessageCircle}
-            active={pathname.startsWith("/chat")}
-            badge={unreadDirectMessageCount}
+            href="/search"
+            title="Search"
+            icon={Search}
+            active={pathname.startsWith("/search")}
             onNavigate={onMobileClose}
           />
           {user?.role === "admin" && (

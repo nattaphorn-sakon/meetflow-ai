@@ -60,8 +60,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         persistAuthUser(next, isRememberedAuth());
         setUser(next);
       } else {
-        clearAuthUser();
-        setUser(null);
+        // Do not wipe a session established by a concurrent login while /me was in flight.
+        setUser((current) => {
+          if (current) return current;
+          clearAuthUser();
+          return null;
+        });
       }
       setReady(true);
     })();

@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Search } from "lucide-react";
 
-import WorkspaceHeader from "@/app/components/workspace/WorkspaceHeader";
 import WorkspaceGrid, {
   WorkspaceCardList,
 } from "@/app/components/workspace/WorkspaceGrid";
@@ -45,8 +44,7 @@ export default function WorkspacePage() {
   const menuProps = { openMenuId, onToggleMenu, onCloseMenu };
 
   return (
-    <div className="w-full space-y-8 overflow-visible">
-      <WorkspaceHeader />
+    <div className="w-full space-y-6 overflow-visible">
       <div className="relative max-w-md">
         <Search
           size={16}

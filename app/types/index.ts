@@ -131,6 +131,7 @@ export interface Meeting {
   projectId?: number;
   workspaceId?: number;
   createdBy?: number;
+  createdAt?: string | null;
   creator?: {
     userId: number;
     name: string;

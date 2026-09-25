@@ -361,6 +361,7 @@ export type MeetingDto = {
   status: string;
   live_started_at: string | null;
   live_ended_at: string | null;
+  created_at?: string | null;
   created_by?: number;
   creator?: {
     user_id: number;
@@ -454,6 +455,8 @@ export type MeetingActionItemDto = {
   due_date: string | null;
   converted_task_id: number | null;
   session_date: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
 };
 
 export type AttachmentDto = {

@@ -4,10 +4,13 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
+import { usePathname } from "next/navigation";
 
 type ActiveMeetingContextValue = {
   activeMeetingId: string | null;
@@ -19,16 +22,52 @@ const ActiveMeetingContext = createContext<ActiveMeetingContextValue | null>(
   null
 );
 
-export function ActiveMeetingProvider({ children }: { children: ReactNode }) {
-  const [activeMeetingId, setActiveMeetingId] = useState<string | null>(null);
+function meetingRoomPath(meetingId: string) {
+  return `/meetings/${meetingId}/room`;
+}
 
-  const openActiveMeeting = useCallback((meetingId: string) => {
-    const normalized = String(meetingId).trim();
-    if (normalized) setActiveMeetingId(normalized);
-  }, []);
+function isMeetingRoomPath(pathname: string, meetingId: string) {
+  const roomPath = meetingRoomPath(meetingId);
+  return pathname === roomPath || pathname === `${roomPath}/`;
+}
+
+export function ActiveMeetingProvider({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  const [activeMeetingId, setActiveMeetingId] = useState<string | null>(null);
+  const leftMeetingIdRef = useRef<string | null>(null);
+  const prevPathnameRef = useRef(pathname);
+
+  useEffect(() => {
+    prevPathnameRef.current = pathname;
+  });
+
+  const openActiveMeeting = useCallback(
+    (meetingId: string) => {
+      const normalized = String(meetingId).trim();
+      if (!normalized) return;
+      if (!isMeetingRoomPath(pathname, normalized)) return;
+
+      const roomPath = meetingRoomPath(normalized);
+      const enteringFromOutside = prevPathnameRef.current !== roomPath
+        && prevPathnameRef.current !== `${roomPath}/`;
+
+      if (enteringFromOutside) {
+        leftMeetingIdRef.current = null;
+        setActiveMeetingId(normalized);
+        return;
+      }
+
+      if (leftMeetingIdRef.current === normalized) return;
+      setActiveMeetingId(normalized);
+    },
+    [pathname]
+  );
 
   const closeActiveMeeting = useCallback(() => {
-    setActiveMeetingId(null);
+    setActiveMeetingId((current) => {
+      if (current) leftMeetingIdRef.current = current;
+      return null;
+    });
   }, []);
 
   const value = useMemo(
@@ -50,4 +89,3 @@ export function useActiveMeeting() {
   }
   return context;
 }
-

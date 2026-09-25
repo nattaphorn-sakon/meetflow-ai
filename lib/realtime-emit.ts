@@ -1,11 +1,13 @@
 import { signInternalEmitToken } from "@/lib/signaling-token";
 
 function signalingInternalUrl() {
-  return (
+  const configured = (
     process.env.SIGNALING_INTERNAL_URL ||
     process.env.NEXT_PUBLIC_SIGNALING_URL ||
-    "http://127.0.0.1:3002"
-  );
+    ""
+  ).trim().replace(/\/$/, "");
+  if (configured) return configured;
+  return "http://127.0.0.1:3002";
 }
 
 export async function emitToUser(

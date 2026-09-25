@@ -4,6 +4,7 @@ import path from "path";
 
 import { jsonError, jsonSuccess } from "@/lib/api-response";
 import { parseIdParam, requireAuth, routeHandler } from "@/lib/http";
+import { fileMimeType } from "@/lib/uploaded-files";
 import { createDirectMessage } from "@/services/direct-message.service";
 
 export const runtime = "nodejs";
@@ -62,7 +63,7 @@ export async function POST(
       const saved = await createDirectMessage(user.user_id, peerId, message, {
         url: `/uploads/direct-messages/${storedName}`,
         name: file.name,
-        type: file.type || "application/octet-stream",
+        type: fileMimeType(file),
         size: file.size,
       });
       return jsonSuccess(saved, 201);

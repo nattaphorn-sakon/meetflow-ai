@@ -55,15 +55,6 @@ export default function DashboardPage() {
 
   return (
     <div className="w-full space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold text-[#111827] sm:text-3xl">
-          Good morning, {user?.firstName || "there"}
-        </h1>
-        <p className="mt-1 text-l text-gray-500">
-          {data.upcomingMeetings} meetings scheduled
-        </p>
-      </div>
-
       {workspaceDataLoading ? (
         <p className="text-sm text-gray-500">Loading dashboard...</p>
       ) : null}

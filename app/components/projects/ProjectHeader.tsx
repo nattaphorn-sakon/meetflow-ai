@@ -26,9 +26,9 @@ export default function ProjectHeader({
       <button
         type="button"
         onClick={onNewProject}
-        className="flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-[#2563EB] px-6 py-3 text-white transition hover:bg-blue-700 sm:w-auto sm:py-4"
+        className="flex h-11 w-full items-center justify-center gap-2 rounded-2xl bg-[#2563EB] px-5 text-sm text-white transition hover:bg-blue-700 sm:w-auto"
       >
-        <Plus size={20} />
+        <Plus size={16} />
         <span className="font-medium">New Project</span>
       </button>
     </div>

@@ -61,6 +61,7 @@ export default function MeetingGrid({ filter, query = "" }: MeetingGridProps) {
           status={meeting.status}
           liveStartedAt={meeting.liveStartedAt}
           liveEndedAt={meeting.liveEndedAt}
+          createdBy={meeting.createdBy}
           members={meeting.members}
         />
       ))}

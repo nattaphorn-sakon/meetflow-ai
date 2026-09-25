@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import ProfileLink from "@/app/components/ui/ProfileLink";
 import { useLivePerson } from "@/app/hooks/useLivePerson";
 import { getAvatarColor, getUserInitials } from "@/app/lib/avatar";
+import { servedUploadUrl } from "@/app/lib/upload-url";
 import { toUserId } from "@/lib/user-id";
 
 type UserAvatarProps = {
@@ -75,7 +76,7 @@ export default function UserAvatar({
       {showImage ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          src={image}
+          src={servedUploadUrl(image)}
           alt={alt || person.name || label}
           width={80}
           height={80}

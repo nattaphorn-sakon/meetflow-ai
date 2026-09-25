@@ -100,7 +100,7 @@ export async function authenticateUser(input: {
     throw loginError(500, "DATABASE_ERROR", "Unable to connect to server");
   }
 
-  console.log("[AUTH] email found:", Boolean(user));
+  console.log("[AUTH] email found:", Boolean(user), "email:", email);
   if (!user) {
     recordFailedLogin(email, settings.maxLoginAttempts);
     throw loginError(401, "USER_NOT_FOUND");

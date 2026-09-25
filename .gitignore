@@ -42,6 +42,12 @@ yarn-error.log*
 /public/uploads/workspaces/*
 !/public/uploads/workspaces/.gitkeep
 
+# chat uploads (runtime user files)
+/public/uploads/direct-messages/
+
+# local full database dump (user data)
+sql/meetflow_ai.sql
+
 # vercel
 .vercel
 

@@ -279,7 +279,20 @@ function parseSummaryText(content: string) {
 }
 
 function throwGeminiError(error: unknown): never {
-  const name = error instanceof Error ? error.name : "";
+  const name = error instanceof Error ? error.name : typeof error;
+  const rawMessage = error instanceof Error ? error.message : String(error);
+  const loggedStatus =
+    error instanceof ApiError
+      ? error.status
+      : error && typeof error === "object" && "status" in error
+        ? Number((error as { status?: unknown }).status)
+        : null;
+  console.error("[AI][Gemini Error]", {
+    name,
+    status: Number.isFinite(loggedStatus) ? loggedStatus : null,
+    message: String(rawMessage).slice(0, 500),
+    model: process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL,
+  });
   if (name === "TimeoutError" || name === "AbortError") {
     throw new HttpError(504, "Gemini timed out while generating the summary.");
   }

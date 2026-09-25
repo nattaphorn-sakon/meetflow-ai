@@ -8,6 +8,7 @@ import UserAvatar from "@/app/components/ui/UserAvatar";
 import ProfileChat from "@/app/components/profile/ProfileChat";
 import { useAuth } from "@/app/context/AuthContext";
 import { api, type ProfileDto } from "@/app/lib/api";
+import { servedUploadUrl } from "@/app/lib/upload-url";
 
 export default function MemberProfilePage() {
   const params = useParams<{ id: string }>();
@@ -173,7 +174,7 @@ export default function MemberProfilePage() {
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src={profile.profile_image}
+          src={servedUploadUrl(profile.profile_image)}
           alt={profile.full_name}
           className="max-h-[80vh] max-w-[min(80vw,28rem)] rounded-full object-cover shadow-2xl"
           onClick={(event) => event.stopPropagation()}

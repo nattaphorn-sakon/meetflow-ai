@@ -16,7 +16,7 @@ export default function TaskColumn({
   children,
 }: TaskColumnProps) {
   return (
-    <div className="flex flex-1 flex-col gap-4 min-w-[260px] sm:min-w-[280px]">
+    <div className="flex w-[calc(100vw-2rem)] shrink-0 snap-start flex-col gap-4 sm:w-auto sm:min-w-[280px] sm:flex-1">
       {/* Column Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">

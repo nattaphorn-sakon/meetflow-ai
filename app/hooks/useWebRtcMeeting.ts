@@ -32,7 +32,9 @@ type SignalPeer = {
 };
 
 function signalingUrl() {
-  return process.env.NEXT_PUBLIC_SIGNALING_URL || "http://127.0.0.1:3002";
+  const configured = process.env.NEXT_PUBLIC_SIGNALING_URL?.trim();
+  if (configured) return configured.replace(/\/$/, "");
+  return "http://127.0.0.1:3002";
 }
 
 function asUserIdString(value: unknown): string {

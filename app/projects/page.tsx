@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 
-import ProjectHeader from "@/app/components/projects/ProjectHeader";
+import { Plus } from "lucide-react";
+
 import SearchProjects from "@/app/components/projects/SearchProjects";
 import ProjectFilters from "@/app/components/projects/ProjectFilters";
 import ProjectGrid from "@/app/components/projects/ProjectGrid";
@@ -53,15 +54,17 @@ export default function ProjectsPage() {
 
   return (
     <div className="w-full space-y-6">
-      <ProjectHeader
-        count={filtered.length}
-        workspaceName={activeWorkspace?.name ?? "Workspace"}
-        onNewProject={() => setOpen(true)}
-      />
-
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:gap-4">
         <SearchProjects value={query} onChange={setQuery} />
         <ProjectFilters value={status} onChange={setStatus} />
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="flex h-11 w-full items-center justify-center gap-2 rounded-2xl bg-[#2563EB] px-5 text-sm text-white transition hover:bg-blue-700 lg:ml-auto lg:w-auto"
+        >
+          <Plus size={16} />
+          <span className="font-medium">New Project</span>
+        </button>
       </div>
 
       {workspaceDataLoading ? (

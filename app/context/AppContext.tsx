@@ -162,25 +162,25 @@ function mapWorkspaceMembers(
     status?: string;
   }[]
 ): WorkspaceMember[] {
-  return rows
-    .map((member) => {
-      const userId = toUserId(member.user_id);
-      if (!userId) return null;
-      return {
-        id: String(userId),
-        userId,
-        workspaceId,
-        name: member.full_name,
-        email: member.email,
-        role: mapMemberRole(member.member_role),
-        status:
-          member.status && member.status.toLowerCase() !== "active"
-            ? "Pending"
-            : "Active",
-        profileImage: member.profile_image ?? null,
-      } satisfies WorkspaceMember;
-    })
-    .filter((item): item is WorkspaceMember => item !== null);
+  const members: WorkspaceMember[] = [];
+  for (const member of rows) {
+    const userId = toUserId(member.user_id);
+    if (!userId) continue;
+    members.push({
+      id: String(userId),
+      userId,
+      workspaceId,
+      name: member.full_name,
+      email: member.email,
+      role: mapMemberRole(member.member_role),
+      status:
+        member.status && member.status.toLowerCase() !== "active"
+          ? "Pending"
+          : "Active",
+      profileImage: member.profile_image ?? null,
+    });
+  }
+  return members;
 }
 function mapWorkspace(row: WorkspaceDto): Workspace {
   return {

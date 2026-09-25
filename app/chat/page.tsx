@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { PenSquare, Search, Send, X } from "lucide-react";
+import { Search, Send, X } from "lucide-react";
 
 import DirectMessagePane, {
   type ChatPeer,
@@ -127,21 +127,6 @@ export default function ChatPage() {
             selectedPeer ? "hidden lg:flex" : "flex"
           }`}
         >
-          <div className="flex h-[72px] shrink-0 items-center border-b border-slate-200 px-5">
-            <div className="min-w-0">
-              <h1 className="truncate text-lg font-bold text-slate-900">Chat</h1>
-              <p className="text-xs text-slate-500">Your direct messages</p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setComposeOpen(true)}
-              className="ml-auto flex h-9 w-9 items-center justify-center rounded-full text-slate-700 transition hover:bg-slate-100"
-              aria-label="New message"
-            >
-              <PenSquare size={20} />
-            </button>
-          </div>
-
           <div className="shrink-0 px-4 pb-3 pt-4">
             <div className="relative">
               <Search
@@ -257,8 +242,8 @@ export default function ChatPage() {
         </aside>
 
         <main
-          className={`min-h-0 min-w-0 bg-white ${
-            selectedPeer ? "flex" : "hidden lg:flex"
+          className={`h-full min-h-0 min-w-0 overflow-hidden bg-white ${
+            selectedPeer ? "flex flex-col" : "hidden lg:flex"
           }`}
         >
           {selectedPeer && user ? (

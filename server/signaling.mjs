@@ -242,8 +242,14 @@ function readJsonBody(req) {
   });
 }
 
+function stripSlash(url) {
+  return String(url || "").replace(/\/$/, "");
+}
+
 function appUrl() {
-  return (process.env.NEXT_PUBLIC_APP_URL || "http://127.0.0.1:3000").replace(/\/$/, "");
+  const configured = stripSlash(process.env.NEXT_PUBLIC_APP_URL);
+  if (configured) return configured;
+  return "http://127.0.0.1:3000";
 }
 
 async function persistMeetingChat(meetingId, userId, message) {
@@ -277,12 +283,17 @@ async function persistMeetingChat(meetingId, userId, message) {
 
 loadEnvLocal();
 
-const port = Number(process.env.SIGNALING_PORT || 3002);
-const allowedOrigins = [
-  "http://localhost:3000",
-  "http://127.0.0.1:3000",
-  process.env.NEXT_PUBLIC_APP_URL,
-].filter(Boolean);
+const port = Number(process.env.PORT || process.env.SIGNALING_PORT || 3002);
+const allowedOrigins = (() => {
+  const origins = new Set();
+  const appUrlOrigin = stripSlash(process.env.NEXT_PUBLIC_APP_URL);
+  if (appUrlOrigin) origins.add(appUrlOrigin);
+  if (process.env.NODE_ENV !== "production") {
+    origins.add("http://localhost:3000");
+    origins.add("http://127.0.0.1:3000");
+  }
+  return [...origins];
+})();
 
 const httpServer = http.createServer(async (req, res) => {
   if (req.url === "/health") {
@@ -712,6 +723,6 @@ io.on("connection", (socket) => {
   });
 });
 
-httpServer.listen(port, () => {
+httpServer.listen(port, "0.0.0.0", () => {
   console.log(`MeetFlow signaling listening on ${port}`);
 });

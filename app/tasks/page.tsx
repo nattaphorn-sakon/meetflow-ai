@@ -42,25 +42,24 @@ export default function TasksPage() {
 
   return (
     <div className="flex w-full min-w-0 flex-col gap-6">
-      <TaskHeader
-        viewMode={viewMode}
-        onViewChange={setViewMode}
-        onNewTaskClick={() => setIsModalOpen(true)}
-        totalTasks={tasks.length}
-        completedTasks={tasks.filter((task) => task.status === "Done").length}
-      />
-
-      <div className="relative w-full max-w-sm">
-        <Search
-          size={16}
-          className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
-        />
-        <input
-          type="text"
-          value={searchQuery}
-          onChange={(event) => setSearchQuery(event.target.value)}
-          placeholder="Search tasks..."
-          className="h-11 w-full rounded-2xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-base text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+        <div className="relative w-full max-w-sm">
+          <Search
+            size={16}
+            className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+          />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(event) => setSearchQuery(event.target.value)}
+            placeholder="Search tasks..."
+            className="h-11 w-full rounded-2xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-base text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+          />
+        </div>
+        <TaskHeader
+          viewMode={viewMode}
+          onViewChange={setViewMode}
+          onNewTaskClick={() => setIsModalOpen(true)}
         />
       </div>
 
@@ -71,7 +70,7 @@ export default function TasksPage() {
       ) : null}
 
       {viewMode === "kanban" ? (
-        <div className="-mx-1 flex gap-4 overflow-x-auto px-1 pb-4 sm:gap-6">
+        <div className="-mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-4 sm:mx-0 sm:snap-none sm:gap-6 sm:px-0">
           {(["To Do", "In Progress", "Done"] as const).map((status) => (
             <TaskColumn
               key={status}

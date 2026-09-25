@@ -30,22 +30,27 @@ export default function LoginForm() {
     }
   }, [showToast]);
 
-  const handleSubmit = async (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!email.trim()) {
+    const formData = new FormData(event.currentTarget);
+    const nextEmail = String(formData.get("email") ?? email).trim().toLowerCase();
+    const nextPassword = String(formData.get("password") ?? password);
+    if (!nextEmail) {
       setError("Email is required.");
       return;
     }
-    if (!isValidEmail(email)) {
+    if (!isValidEmail(nextEmail)) {
       setError("Enter a valid email address.");
       return;
     }
-    if (!password.trim()) {
+    if (!nextPassword.trim()) {
       setError("Password is required.");
       return;
     }
+    setEmail(nextEmail);
+    setPassword(nextPassword);
     setSubmitting(true);
-    const result = await login(email.trim().toLowerCase(), password, remember);
+    const result = await login(nextEmail, nextPassword, remember);
     setSubmitting(false);
     if (result.error || !result.user) {
       setError(result.error || "Invalid email or password");
@@ -73,6 +78,8 @@ export default function LoginForm() {
             </label>
             <input
               type="email"
+              name="email"
+              autoComplete="email"
               value={email}
               onChange={(event) => {
                 setEmail(event.target.value);
@@ -90,6 +97,8 @@ export default function LoginForm() {
             <div className="relative">
               <input
                 type={showPassword ? "text" : "password"}
+                name="password"
+                autoComplete="current-password"
                 value={password}
                 onChange={(event) => {
                   setPassword(event.target.value);

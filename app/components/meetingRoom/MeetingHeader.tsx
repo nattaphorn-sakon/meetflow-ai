@@ -1,6 +1,7 @@
 "use client";
 
-import { Users, Circle, Clock3, Link2 } from "lucide-react";
+import { ArrowLeft, Users, Circle, Clock3, Link2 } from "lucide-react";
+import { useRouter } from "next/navigation";
 import type { Meeting } from "@/app/types";
 import { useMeetingRoom } from "@/app/context/MeetingRoomContext";
 import { useToast } from "@/app/components/ui/Toast";
@@ -27,6 +28,7 @@ export default function MeetingHeader({
   activeParticipants = [],
   compact = false,
 }: MeetingHeaderProps) {
+  const router = useRouter();
   const { elapsed, recording } = useMeetingRoom();
   const { showToast } = useToast();
   const people = activeParticipants.length;
@@ -57,27 +59,38 @@ export default function MeetingHeader({
           compact ? "px-3 py-2" : "px-4 py-3 min-[900px]:px-8 min-[900px]:py-5"
         }`}
       >
-        <div className="min-w-0">
-          <div className="flex min-w-0 items-center gap-2">
-            <h1
-              data-no-translate="true"
-              className={`truncate font-semibold text-slate-900 dark:text-white ${
-                compact ? "text-base" : "text-lg min-[900px]:text-2xl"
-              }`}
-            >
-              {meeting.project}
-            </h1>
-          </div>
-          {!compact ? (
-            <div className="mt-1 flex items-center gap-3">
-            <p
-              data-no-translate="true"
-              className="text-sm text-slate-500 dark:text-slate-400"
-            >
-              {meeting.title}
-            </p>
+        <div className="flex min-w-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={() => router.push(`/meetings/${meeting.id}`)}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+            aria-label="Back"
+            title="Back"
+          >
+            <ArrowLeft size={20} />
+          </button>
+          <div className="min-w-0">
+            <div className="flex min-w-0 items-center gap-2">
+              <h1
+                data-no-translate="true"
+                className={`truncate font-semibold text-slate-900 dark:text-white ${
+                  compact ? "text-base" : "text-lg min-[900px]:text-2xl"
+                }`}
+              >
+                {meeting.project}
+              </h1>
             </div>
-          ) : null}
+            {!compact ? (
+              <div className="mt-1 flex items-center gap-3">
+              <p
+                data-no-translate="true"
+                className="text-sm text-slate-500 dark:text-slate-400"
+              >
+                {meeting.title}
+              </p>
+              </div>
+            ) : null}
+          </div>
         </div>
         <div className="flex shrink-0 items-center gap-3 min-[900px]:gap-8">
           <button

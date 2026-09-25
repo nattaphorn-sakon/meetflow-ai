@@ -160,23 +160,23 @@ export default function AISummaryCard({
 
   return (
     <div className="rounded-3xl border border-gray-200 bg-white p-6">
-      <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
+      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
         <h2 className="flex items-center gap-2 text-2xl font-semibold">
           <Sparkles size={22} className="text-blue-600" />
           AI Summary
         </h2>
-        <div className="flex flex-wrap items-center justify-end gap-2">
+        <div className="flex w-full flex-col items-stretch gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
           {sessionDates.length > 0 && sessionDate ? (
             <>
               <label htmlFor="ai-summary-session-date" className="sr-only">
                 Live date
               </label>
-              <div className="relative h-10 w-48 shrink-0">
+              <div className="relative h-10 w-full shrink-0 sm:w-48">
                 <select
                   id="ai-summary-session-date"
                   value={sessionDate}
                   onChange={(event) => onSessionDateChange?.(event.target.value)}
-                  className="h-full w-full appearance-none rounded-full border border-gray-200 bg-white px-4 pr-11 text-sm font-semibold text-gray-700 outline-none focus:border-blue-500"
+                  className="h-full w-full appearance-none rounded-full border border-gray-200 bg-white px-4 pr-11 text-center text-sm font-semibold text-gray-700 outline-none focus:border-blue-500 sm:text-left"
                 >
                   {sessionDates.map((date) => (
                     <option key={date} value={date}>
@@ -196,7 +196,7 @@ export default function AISummaryCard({
             type="button"
             disabled={generating || generatingTasks || loading || !hasTranscript}
             onClick={() => void generate()}
-            className="h-10 min-w-48 shrink-0 whitespace-nowrap rounded-full bg-blue-600 px-6 text-sm font-semibold text-white disabled:bg-gray-300"
+            className="h-10 w-full shrink-0 whitespace-nowrap rounded-full bg-blue-600 px-6 text-sm font-semibold text-white disabled:bg-gray-300 sm:w-auto sm:min-w-48"
           >
             {generating ? "Generating AI Summary..." : buttonLabel}
           </button>

@@ -149,16 +149,17 @@ export default function TaskDetailPage() {
 
   const labelClass =
     "text-[13px] font-semibold uppercase tracking-wider text-slate-500";
-  const view = draft ?? detailsSnapshot(task);
+  const resolvedTask = task;
+  const view = draft ?? detailsSnapshot(resolvedTask);
   const dirty =
-    view.status !== task.status ||
-    view.priority !== task.priority ||
-    view.assigneeUserId !== (task.assigneeUserId ?? null) ||
-    (view.dueDate || "") !== (task.dueDate || "");
+    view.status !== resolvedTask.status ||
+    view.priority !== resolvedTask.priority ||
+    view.assigneeUserId !== (resolvedTask.assigneeUserId ?? null) ||
+    (view.dueDate || "") !== (resolvedTask.dueDate || "");
 
   function patchDraft(patch: Partial<DetailsDraft>) {
     setDraft((current) => ({
-      ...(current ?? detailsSnapshot(task)),
+      ...(current ?? detailsSnapshot(resolvedTask)),
       ...patch,
     }));
   }
@@ -167,7 +168,7 @@ export default function TaskDetailPage() {
     if (!dirty) return;
     setSavingDetails(true);
     try {
-      await updateTask(task.id, {
+      await updateTask(resolvedTask.id, {
         status: view.status,
         priority: view.priority,
         assigneeUserId: view.assigneeUserId,

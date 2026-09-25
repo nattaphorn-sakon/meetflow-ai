@@ -93,7 +93,7 @@ export default function MeetingDetailPage() {
         </div>
         <div className="min-w-0 space-y-6">
           <ParticipantsCard meeting={meeting} />
-          <ActivityCard />
+          <ActivityCard meeting={meeting} sessionDates={sessionDates} />
           <TranscriptCard
             key={`${meeting.id}-${sessionDate}`}
             meeting={meeting}

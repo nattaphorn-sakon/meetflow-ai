@@ -31,6 +31,8 @@ export type MeetingActionItem = {
   due_date: string | null;
   converted_task_id: number | null;
   session_date: string | null;
+  created_at: string | null;
+  updated_at: string | null;
 };
 
 type CandidateMember = {
@@ -416,6 +418,8 @@ function mapItem(row: RowDataPacket): MeetingActionItem {
       ? asNumber(row.converted_task_id)
       : null,
     session_date: asSqlDate(row.session_date),
+    created_at: row.created_at ? asString(row.created_at) : null,
+    updated_at: row.updated_at ? asString(row.updated_at) : null,
   };
 }
 
@@ -456,7 +460,7 @@ export async function listMeetingActionItems(
   const [rows] = await getPool().execute<RowDataPacket[]>(
     `SELECT id, meeting_id, title, description, suggested_assignee_name,
             suggested_assignee_user_id, suggested_due_date, converted_task_id,
-            session_date
+            session_date, created_at, updated_at
      FROM meeting_action_items
      WHERE meeting_id = ?
        ${dateClause}

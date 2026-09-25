@@ -13,23 +13,46 @@ const globalForDb = globalThis as unknown as {
 };
 
 function createPool(): mysql.Pool {
+  const requireRemoteDb = Boolean(
+    process.env.RAILWAY_ENVIRONMENT || process.env.RAILWAY_SERVICE_NAME
+  );
+  const host = process.env.DB_HOST || (requireRemoteDb ? "" : "127.0.0.1");
+  const database = process.env.DB_NAME || (requireRemoteDb ? "" : "meetflow_ai");
+  if (requireRemoteDb && !host) {
+    throw new Error("Missing DB_HOST");
+  }
+  if (requireRemoteDb && !database) {
+    throw new Error("Missing DB_NAME");
+  }
   return mysql.createPool({
-    host: process.env.DB_HOST || "127.0.0.1",
+    host: host || "127.0.0.1",
     port: Number(process.env.DB_PORT || 3306),
     user: env("DB_USER", "root"),
     password: process.env.DB_PASSWORD ?? "",
-    database: process.env.DB_NAME || "meetflow_ai",
+    database: database || "meetflow_ai",
     waitForConnections: true,
     connectionLimit: 10,
     dateStrings: true,
   });
 }
 
-export const pool = globalForDb.meetflowPool ?? createPool();
-globalForDb.meetflowPool = pool;
+function getOrCreatePool(): mysql.Pool {
+  if (!globalForDb.meetflowPool) {
+    globalForDb.meetflowPool = createPool();
+  }
+  return globalForDb.meetflowPool;
+}
+
+/** Lazy pool so `next build` can import modules without requiring production DB env. */
+export const pool = new Proxy({} as mysql.Pool, {
+  get(_target, property, receiver) {
+    const value = Reflect.get(getOrCreatePool(), property, receiver);
+    return typeof value === "function" ? value.bind(getOrCreatePool()) : value;
+  },
+});
 
 export function getPool(): mysql.Pool {
-  return pool;
+  return getOrCreatePool();
 }
 
 export type Queryable = mysql.Pool | mysql.PoolConnection;

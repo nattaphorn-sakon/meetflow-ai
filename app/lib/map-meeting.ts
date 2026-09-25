@@ -37,6 +37,7 @@ export function mapMeeting(row: MeetingDto, projectTitle: string): Meeting {
     projectId: numericId(row.project_id) || undefined,
     workspaceId: numericId(row.workspace_id) || undefined,
     createdBy: numericId(row.created_by ?? row.creator?.user_id) || undefined,
+    createdAt: row.created_at ?? null,
     creator,
     ai: row.ai_enabled,
     status: meetingUiStatus(row),

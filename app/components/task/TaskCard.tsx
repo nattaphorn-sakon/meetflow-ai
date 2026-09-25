@@ -81,7 +81,7 @@ export default function TaskCard({
               className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full text-sm font-semibold text-white"
             />
             {assigneeName ? (
-              <span className="max-w-[140px] truncate text-base font-medium text-slate-500 hover:underline">
+              <span className="hidden max-w-[140px] truncate text-base font-medium text-slate-500 hover:underline sm:inline">
                 {assigneeName}
               </span>
             ) : null}

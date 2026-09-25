@@ -59,6 +59,9 @@ function mediaErrorName(error: unknown): string {
 }
 
 function messageForMediaError(error: unknown): string {
+  if (typeof window !== "undefined" && !window.isSecureContext) {
+    return "Camera and microphone need a secure HTTPS connection. Open the app using the https:// link.";
+  }
   switch (mediaErrorName(error)) {
     case "NotAllowedError":
     case "PermissionDeniedError":
@@ -73,7 +76,9 @@ function messageForMediaError(error: unknown): string {
     case "ConstraintNotSatisfiedError":
       return "The requested camera or microphone settings are not supported on this device.";
     case "SecurityError":
-      return "Camera or microphone access is blocked. Please allow access in your browser settings and reload.";
+      return "Camera or microphone access is blocked by the browser. Use HTTPS and allow access when prompted.";
+    case "NotSupportedError":
+      return "This browser does not support camera or microphone access.";
     default:
       return "Could not access camera or microphone.";
   }
@@ -93,10 +98,40 @@ async function queryMediaPermission(
   }
 }
 
+const MOBILE_AUDIO_CONSTRAINTS: MediaTrackConstraints = {
+  echoCancellation: true,
+  noiseSuppression: true,
+  autoGainControl: true,
+};
+
+const MOBILE_VIDEO_CONSTRAINTS: MediaTrackConstraints = {
+  facingMode: { ideal: "user" },
+  width: { ideal: 1280 },
+  height: { ideal: 720 },
+};
+
 async function getMedia(
   constraints: MediaStreamConstraints
 ): Promise<{ stream: MediaStream | null; error: unknown }> {
   try {
+    if (typeof window !== "undefined" && !window.isSecureContext) {
+      return {
+        stream: null,
+        error: {
+          name: "SecurityError",
+          message: "Secure context (HTTPS) required for getUserMedia",
+        },
+      };
+    }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      return {
+        stream: null,
+        error: {
+          name: "NotSupportedError",
+          message: "mediaDevices.getUserMedia is unavailable",
+        },
+      };
+    }
     const stream = await navigator.mediaDevices.getUserMedia(constraints);
     return { stream, error: null };
   } catch (error) {
@@ -113,8 +148,14 @@ function logCameraError(error: unknown) {
   });
 }
 
+async function acquireMicrophone(): Promise<{ stream: MediaStream | null; error: unknown }> {
+  const first = await getMedia({ audio: MOBILE_AUDIO_CONSTRAINTS, video: false });
+  if (first.stream) return first;
+  return getMedia({ audio: true, video: false });
+}
+
 async function acquireCamera(): Promise<{ stream: MediaStream | null; error: unknown }> {
-  const first = await getMedia({ video: true, audio: false });
+  const first = await getMedia({ video: MOBILE_VIDEO_CONSTRAINTS, audio: false });
   if (first.stream) return first;
   logCameraError(first.error);
 
@@ -249,7 +290,7 @@ export function MeetingRoomProvider({ children }: { children: ReactNode }) {
     setMediaStatus("requesting");
     setMediaError(null);
 
-    const audioOnly = await getMedia({ audio: true, video: false });
+    const audioOnly = await acquireMicrophone();
     const videoOnly = await acquireCamera();
     const combined = new MediaStream();
     if (audioOnly.stream) addTracks(combined, audioOnly.stream);
@@ -305,7 +346,7 @@ export function MeetingRoomProvider({ children }: { children: ReactNode }) {
           stopKind("audio");
         } else if (!current.getAudioTracks().some((track) => track.readyState === "live")) {
           setMediaStatus("requesting");
-          const extra = await getMedia({ audio: true, video: false });
+          const extra = await acquireMicrophone();
           if (extra.stream) addTracks(current, extra.stream);
           else throw extra.error;
         }
@@ -356,15 +397,8 @@ export function MeetingRoomProvider({ children }: { children: ReactNode }) {
   );
 
   const startLocalMedia = useCallback(async () => {
-    if (!streamRef.current) {
-      const placeholder = new MediaStream();
-      streamRef.current = placeholder;
-      setStream(placeholder);
-    }
-    setMicOn(false);
-    setCameraOn(false);
-    setMediaStatus("idle");
-  }, []);
+    await acquireLocalMedia();
+  }, [acquireLocalMedia]);
 
   const toggleMic = useCallback(async () => {
     await applyConstraints(!micOn, cameraOn);

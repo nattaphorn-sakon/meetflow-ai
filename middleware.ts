@@ -34,19 +34,29 @@ export function middleware(request: NextRequest) {
     pathname === "/register" ||
     pathname === "/forgot-password";
 
-  if (isProtectedPath(pathname) && !token) {
+  const role = token ? roleFromAuthToken(token) : null;
+
+  if (isProtectedPath(pathname) && !role) {
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("next", pathname);
-    return NextResponse.redirect(loginUrl);
+    const response = NextResponse.redirect(loginUrl);
+    if (token && !role) {
+      response.cookies.set(AUTH_COOKIE, "", {
+        httpOnly: true,
+        sameSite: "lax",
+        path: "/",
+        secure: process.env.NODE_ENV === "production",
+        maxAge: 0,
+      });
+    }
+    return response;
   }
 
-  if (isAuthPage && token) {
-    return NextResponse.redirect(
-      new URL(homePathForRole(roleFromAuthToken(token)), request.url)
-    );
+  if (isAuthPage && role) {
+    return NextResponse.redirect(new URL(homePathForRole(role), request.url));
   }
 
-  if (token && pathname === "/profile" && roleFromAuthToken(token) === "admin") {
+  if (role === "admin" && pathname === "/profile") {
     return NextResponse.redirect(new URL("/admin/profile", request.url));
   }
 
