@@ -1,18 +1,26 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import Image from "next/image";
 import Link from "next/link";
-import { Mail } from "lucide-react";
+import { Mail, X } from "lucide-react";
 
+import { apiRequest } from "@/app/lib/api-client";
 import { isValidEmail } from "@/app/lib/auth";
 
 export default function ForgotPasswordForm() {
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
-  const [sent, setSent] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [resetUrl, setResetUrl] = useState("");
+  const [mounted, setMounted] = useState(false);
 
-  const handleSubmit = (event: React.FormEvent) => {
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!email.trim()) {
       setError("Email is required.");
@@ -23,7 +31,21 @@ export default function ForgotPasswordForm() {
       return;
     }
     setError("");
-    setSent(true);
+    setPending(true);
+    const result = await apiRequest<{ resetUrl: string | null }>("/api/auth/forgot-password", {
+      method: "POST",
+      body: JSON.stringify({ email: email.trim() }),
+    });
+    setPending(false);
+    if (!result.ok) {
+      setError(result.message || "Unable to create a reset link.");
+      return;
+    }
+    if (!result.data?.resetUrl) {
+      setError("No account was found.");
+      return;
+    }
+    setResetUrl(result.data.resetUrl);
   };
 
   return (
@@ -38,13 +60,35 @@ export default function ForgotPasswordForm() {
         Enter your email address and we&apos;ll send you a password reset link.
       </p>
 
-      {sent ? (
-        <div className="mt-10 rounded-2xl bg-blue-50 p-5 text-[16px] text-blue-700">
-          If an account exists for {email}, a reset link would be sent. Email delivery
-          requires a backend mail service.
-        </div>
-      ) : (
-        <form onSubmit={handleSubmit}>
+      {mounted && resetUrl
+        ? createPortal(
+            <div className="fixed top-6 right-6 z-[100] w-[min(22rem,calc(100vw-2rem))] rounded-2xl bg-white p-4 shadow-xl shadow-slate-300/50 ring-1 ring-slate-200">
+              <div className="flex items-start justify-between gap-3">
+                <p className="text-sm font-semibold text-slate-800">
+                  Reset link created successfully.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setResetUrl("")}
+                  className="rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                  aria-label="Close"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+              <p className="mt-1 text-xs text-slate-500">It expires in 60 minutes.</p>
+              <a
+                href={resetUrl}
+                className="mt-3 block break-all text-sm font-semibold text-[#3B5BFF] underline"
+              >
+                {resetUrl}
+              </a>
+            </div>,
+            document.body
+          )
+        : null}
+
+      <form onSubmit={handleSubmit}>
           <div className="mt-10">
             <label className="mb-3 block font-semibold">Email address</label>
             <div className="relative">
@@ -64,12 +108,12 @@ export default function ForgotPasswordForm() {
           {error && <p className="mt-4 text-sm font-medium text-red-600">{error}</p>}
           <button
             type="submit"
-            className="mt-8 h-14 w-full rounded-full bg-[#3B5BFF] text-lg font-semibold text-white transition-all hover:-translate-y-0.5 hover:bg-[#2F4AE8] hover:shadow-lg hover:shadow-blue-500/30"
+            disabled={pending}
+            className="mt-8 h-14 w-full rounded-full bg-[#3B5BFF] text-lg font-semibold text-white transition-all hover:-translate-y-0.5 hover:bg-[#2F4AE8] hover:shadow-lg hover:shadow-blue-500/30 disabled:cursor-not-allowed disabled:opacity-70"
           >
-            Send reset link
+            {pending ? "Sending..." : "Send reset link"}
           </button>
         </form>
-      )}
 
       <div className="mt-8 text-center">
         <Link href="/login" className="font-medium text-[#3B5BFF] hover:underline">
