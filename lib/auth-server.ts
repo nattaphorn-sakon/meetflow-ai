@@ -6,6 +6,7 @@ import { getPool } from "@/lib/db";
 import { ensureUsersProfileColumns } from "@/lib/schema";
 import { normalizeEmail } from "@/lib/email";
 import { ensureDefaultAdmin } from "@/lib/seed-admin";
+import { resolveIanaTimeZone } from "@/app/lib/timezone";
 
 export const AUTH_COOKIE = "meetflow_token";
 
@@ -136,7 +137,7 @@ function mapUserRow(row: RowDataPacket): SessionUser {
     email: String(row.email ?? ""),
     profile_image: row.profile_image ? String(row.profile_image) : null,
     job_title: row.job_title ? String(row.job_title) : null,
-    timezone: String(row.timezone || "Asia/Bangkok"),
+    timezone: resolveIanaTimeZone(row.timezone),
     role: String(row.role ?? "user"),
     status: String(row.status ?? "active"),
   };
@@ -174,7 +175,7 @@ export function toPublicUser(user: SessionUser) {
     email: user.email,
     profile_image: user.profile_image,
     job_title: user.job_title,
-    timezone: user.timezone || "Asia/Bangkok",
+    timezone: resolveIanaTimeZone(user.timezone),
     role: user.role,
   };
 }

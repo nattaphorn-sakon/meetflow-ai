@@ -3,6 +3,7 @@ import { parseBody, readJson, requireAuth, routeHandler } from "@/lib/http";
 import { profilePatchSchema } from "@/lib/validation";
 import { ensureUsersProfileColumns } from "@/lib/schema";
 import { updateCurrentUserProfile } from "@/services/user.service";
+import { resolveIanaTimeZone } from "@/app/lib/timezone";
 
 function toProfilePayload(user: {
   user_id: number;
@@ -18,7 +19,7 @@ function toProfilePayload(user: {
     email: user.email,
     profile_image: user.profile_image,
     job_title: user.job_title ?? null,
-    timezone: user.timezone || "Asia/Bangkok",
+    timezone: resolveIanaTimeZone(user.timezone),
   };
 }
 
@@ -45,7 +46,7 @@ export async function PATCH(request: Request) {
     const updated = await updateCurrentUserProfile(user, {
       full_name,
       job_title: body.job_title ?? body.jobTitle ?? "",
-      timezone: body.timezone || "Asia/Bangkok",
+      timezone: resolveIanaTimeZone(body.timezone),
     });
     return jsonSuccess(toProfilePayload(updated));
   });

@@ -909,7 +909,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const deleteTask = useCallback(
     async (id: number) => {
-      await api.deleteTask(id);
+      const result = await api.deleteTask(id);
+      if (!result.ok) {
+        throw new Error(result.message || "Unable to delete task.");
+      }
       await refresh();
     },
     [refresh]

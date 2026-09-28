@@ -1,12 +1,13 @@
 import type { TimeFormatPreference } from "@/app/types";
+import { DEFAULT_TIMEZONE, resolveIanaTimeZone } from "@/app/lib/timezone";
 
 const CLOCK_RE = /^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?$/i;
 
-export function formatNotificationStamp(value: string, timeZone = "Asia/Bangkok"): string {
+export function formatNotificationStamp(value: string, timeZone = DEFAULT_TIMEZONE): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
   return date.toLocaleString("en-US", {
-    timeZone,
+    timeZone: resolveIanaTimeZone(timeZone),
     month: "short",
     day: "numeric",
     year: "numeric",
@@ -39,10 +40,21 @@ export function formatMeetingTime(
   return `${hour12}:${minutes} ${suffix}`;
 }
 
+function offsetMinutesAt(utcMs: number, timeZone: string): number {
+  const utcDate = new Date(utcMs);
+  const tzDate = new Date(
+    utcDate.toLocaleString("en-US", { timeZone: resolveIanaTimeZone(timeZone) })
+  );
+  const utcAsLocal = new Date(
+    utcDate.toLocaleString("en-US", { timeZone: "UTC" })
+  );
+  return (tzDate.getTime() - utcAsLocal.getTime()) / 60_000;
+}
+
 export function meetingStartMs(
   date: string,
   time: string,
-  timeZoneOffset = "+07:00"
+  timeZone = DEFAULT_TIMEZONE
 ): number | null {
   const day = date.trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (!day) return null;
@@ -50,18 +62,26 @@ export function meetingStartMs(
   const hours = clock ? Number(clock[1]) : 0;
   const minutes = clock ? Number(clock[2]) : 0;
   if (!Number.isFinite(hours) || !Number.isFinite(minutes)) return null;
-  const iso = `${day[1]}-${day[2]}-${day[3]}T${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:00${timeZoneOffset}`;
-  const ms = new Date(iso).getTime();
-  return Number.isNaN(ms) ? null : ms;
+  const year = Number(day[1]);
+  const month = Number(day[2]);
+  const dayNum = Number(day[3]);
+  const zone = resolveIanaTimeZone(timeZone);
+  let utc = Date.UTC(year, month - 1, dayNum, hours, minutes, 0);
+  for (let i = 0; i < 2; i += 1) {
+    const offset = offsetMinutesAt(utc, zone);
+    utc = Date.UTC(year, month - 1, dayNum, hours, minutes, 0) - offset * 60_000;
+  }
+  return Number.isNaN(utc) ? null : utc;
 }
 
 export function isMeetingPast(
   date: string,
   time: string,
   duration?: string,
-  now = Date.now()
+  now = Date.now(),
+  timeZone = DEFAULT_TIMEZONE
 ): boolean {
-  const start = meetingStartMs(date, time);
+  const start = meetingStartMs(date, time, timeZone);
   if (start == null) return false;
   const minutes = Number.parseInt(String(duration ?? ""), 10);
   const end = Number.isFinite(minutes) ? start + minutes * 60_000 : start;
@@ -87,11 +107,11 @@ export function formatMeetingDate(value: string): string {
 
 const WEEK_DAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
 
-export function todayKeyInTimeZone(timeZone = "Asia/Bangkok"): string {
+export function todayKeyInTimeZone(timeZone = DEFAULT_TIMEZONE): string {
   return dateKeyInTimeZone(new Date().toISOString(), timeZone);
 }
 
-export function weekDaysInTimeZone(timeZone = "Asia/Bangkok") {
+export function weekDaysInTimeZone(timeZone = DEFAULT_TIMEZONE) {
   const todayKey = todayKeyInTimeZone(timeZone);
   const [year, month, day] = todayKey.split("-").map(Number);
   const today = new Date(Date.UTC(year, month - 1, day, 12, 0, 0));
@@ -111,12 +131,12 @@ export function weekDaysInTimeZone(timeZone = "Asia/Bangkok") {
 
 export function dateKeyInTimeZone(
   value: string,
-  timeZone = "Asia/Bangkok"
+  timeZone = DEFAULT_TIMEZONE
 ): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
   const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone,
+    timeZone: resolveIanaTimeZone(timeZone),
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -146,7 +166,7 @@ export function formatRelativeTime(value: string): string {
 export function formatMeetingEndedTime(
   value: string,
   now = Date.now(),
-  timeZone = "Asia/Bangkok"
+  timeZone = DEFAULT_TIMEZONE
 ): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
@@ -173,7 +193,7 @@ export function formatMeetingEndedTime(
   }
 
   return date.toLocaleDateString("en-GB", {
-    timeZone,
+    timeZone: resolveIanaTimeZone(timeZone),
     day: "2-digit",
     month: "2-digit",
     year: "numeric",

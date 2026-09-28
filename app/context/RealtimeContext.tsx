@@ -14,6 +14,7 @@ import { io, type Socket } from "socket.io-client";
 
 import IncomingMeetingCall from "@/app/components/meetingRoom/IncomingMeetingCall";
 import { useToast } from "@/app/components/ui/Toast";
+import { useActiveMeeting } from "@/app/context/ActiveMeetingContext";
 import { useApp } from "@/app/context/AppContext";
 import { useAuth } from "@/app/context/AuthContext";
 import {
@@ -113,6 +114,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
   const { user, ready } = useAuth();
   const { ingestNotification, refresh } = useApp();
   const { showToast } = useToast();
+  const { activeMeetingId } = useActiveMeeting();
   const pathname = usePathname();
   const router = useRouter();
   const [callStatusVersion, setCallStatusVersion] = useState(0);
@@ -467,14 +469,16 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const match = pathname.match(/^\/meetings\/(\d+)\/room\/?$/);
-    const roomId = match ? String(Number(match[1])) : "";
+    const roomId = match
+      ? String(Number(match[1]))
+      : meetingPresenceId(activeMeetingId);
     const previous = joinedPresenceRef.current;
     if (roomId) {
       joinMeetingPresence(roomId);
     } else if (previous) {
       leaveMeetingPresence(previous);
     }
-  }, [joinMeetingPresence, leaveMeetingPresence, pathname]);
+  }, [activeMeetingId, joinMeetingPresence, leaveMeetingPresence, pathname]);
 
   const joinIncomingCall = useCallback(async () => {
     if (!incomingCall || incomingCallBusy) return;

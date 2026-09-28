@@ -42,6 +42,7 @@ export default function WorkspaceCard({
 }: WorkspaceCardProps) {
   const { setActiveWorkspace, updateWorkspace, deleteWorkspace, uploadWorkspaceImage, removeWorkspaceImage } = useApp();
   const { showToast } = useToast();
+  const canManage = owner.toLowerCase() === "owner";
   const [editOpen, setEditOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [editName, setEditName] = useState(name);
@@ -158,6 +159,7 @@ export default function WorkspaceCard({
           </div>
         </div>
 
+        {canManage ? (
         <div className="relative">
           <button
             ref={buttonRef}
@@ -173,6 +175,7 @@ export default function WorkspaceCard({
             <MoreHorizontal size={18} className="text-gray-500" />
           </button>
         </div>
+        ) : null}
       </div>
 
       <div className="my-6 border-t border-gray-100" />
@@ -194,7 +197,7 @@ export default function WorkspaceCard({
         </div>
       </div>
 
-      {menuOpen
+      {canManage && menuOpen
         ? createPortal(
             <div
               ref={menuRef}
@@ -324,16 +327,21 @@ export default function WorkspaceCard({
         </form>
       </Modal>
 
-      <ConfirmDialog
-        isOpen={confirmOpen}
-        onClose={() => setConfirmOpen(false)}
-        onConfirm={() => {
-          deleteWorkspace(id);
-          showToast("Workspace deleted");
-        }}
-        title="Delete workspace?"
-        message="This action cannot be undone."
-      />
+      {confirmOpen
+        ? createPortal(
+            <ConfirmDialog
+              isOpen={confirmOpen}
+              onClose={() => setConfirmOpen(false)}
+              onConfirm={() => {
+                deleteWorkspace(id);
+                showToast("Workspace deleted");
+              }}
+              title="Delete workspace?"
+              message="This action cannot be undone."
+            />,
+            document.body
+          )
+        : null}
     </div>
   );
 }

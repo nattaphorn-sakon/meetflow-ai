@@ -1,8 +1,14 @@
 "use client";
 
-import { Calendar } from "lucide-react";
+import { useState } from "react";
+import { createPortal } from "react-dom";
+import { Calendar, Trash2 } from "lucide-react";
 import Link from "next/link";
+
+import ConfirmDialog from "@/app/components/ui/ConfirmDialog";
 import UserAvatar from "@/app/components/ui/UserAvatar";
+import { useApp } from "@/app/context/AppContext";
+import { useToast } from "@/app/components/ui/Toast";
 import { formatProjectDue, projectStatusStyle } from "@/app/lib/project-display";
 
 type ProjectCardProps = {
@@ -33,26 +39,26 @@ export default function ProjectCard({
   dueDate,
   members,
 }: ProjectCardProps) {
+  const { deleteProject, activeWorkspace } = useApp();
+  const { showToast } = useToast();
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const canDelete = activeWorkspace?.owner?.toLowerCase() === "owner";
   const statusStyle = projectStatusStyle(status);
 
   return (
+    <div className="group relative transition-all duration-300 hover:-translate-y-1">
     <Link href={`/projects/${id}`} className="block">
-      <div className="flex h-[320px] flex-col rounded-3xl border border-gray-200 bg-white p-6 shadow-s transition-all duration-300 hover:-translate-y-1 hover:shadow-sm">
+      <div className="flex h-[320px] flex-col rounded-3xl border border-gray-200 bg-white p-6 shadow-s transition-shadow duration-300 group-hover:shadow-sm">
         {/* Top */}
         <div>
           {/* Header */}
-          <div className="flex items-start justify-between">
-            <div
-              className={`flex h-12 w-12 items-center justify-center rounded-full ${statusStyle.circle}`}
-            >
-              <div className={`h-5 w-5 rounded-full ${statusStyle.dot}`} />
-            </div>
-
+          <div className="flex min-h-8 items-center justify-between gap-3">
             <span
               className={`rounded-full px-4 py-1 text-sm font-medium ${statusStyle.badge}`}
             >
               {status}
             </span>
+            {canDelete ? <span className="h-8 w-8 shrink-0" aria-hidden /> : null}
           </div>
 
           {/* Title */}
@@ -110,5 +116,35 @@ export default function ProjectCard({
         </div>
       </div>
     </Link>
+      {canDelete ? (
+      <button
+        type="button"
+        aria-label={`Delete ${title}`}
+        onClick={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          setConfirmOpen(true);
+        }}
+        className="absolute right-5 top-[1.65rem] flex h-8 w-8 items-center justify-center rounded-full text-slate-400 transition hover:bg-red-50 hover:text-red-600"
+      >
+        <Trash2 size={16} />
+      </button>
+      ) : null}
+      {canDelete && confirmOpen
+        ? createPortal(
+            <ConfirmDialog
+              isOpen={confirmOpen}
+              onClose={() => setConfirmOpen(false)}
+              onConfirm={() => {
+                void deleteProject(id);
+                showToast("Project deleted");
+              }}
+              title="Delete project?"
+              message="This action cannot be undone."
+            />,
+            document.body
+          )
+        : null}
+    </div>
   );
 }

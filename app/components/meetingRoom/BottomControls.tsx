@@ -16,9 +16,20 @@ type BottomControlsProps = {
   ending?: boolean;
   onLeaveCall?: () => void;
   extraError?: string | null;
+  onNotes?: () => void;
+  notesOpen?: boolean;
+  hideNotesOnWide?: boolean;
 };
 
-export default function BottomControls({ onEnd, ending, onLeaveCall, extraError }: BottomControlsProps) {
+export default function BottomControls({
+  onEnd,
+  ending,
+  onLeaveCall,
+  extraError,
+  onNotes,
+  notesOpen = false,
+  hideNotesOnWide = false,
+}: BottomControlsProps) {
   const {
     micOn,
     cameraOn,
@@ -112,8 +123,11 @@ export default function BottomControls({ onEnd, ending, onLeaveCall, extraError 
         </button>
         <button
           type="button"
-          className="flex h-12 w-12 items-center justify-center rounded-full bg-[#2563eb] text-white transition hover:bg-blue-600"
-          aria-label="Notes"
+          onClick={onNotes}
+          className={`flex h-12 w-12 items-center justify-center rounded-full text-white transition hover:bg-blue-600 ${
+            notesOpen ? "bg-blue-700" : "bg-[#2563eb]"
+          } ${hideNotesOnWide ? "min-[700px]:hidden" : ""}`}
+          aria-label={notesOpen ? "Close notes" : "Notes"}
         >
           <FileText size={20} />
         </button>

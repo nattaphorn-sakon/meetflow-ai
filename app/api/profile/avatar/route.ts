@@ -9,6 +9,7 @@ import {
   sniffImageMime,
 } from "@/lib/profile-image";
 import { updateCurrentUserProfile } from "@/services/user.service";
+import { resolveIanaTimeZone } from "@/app/lib/timezone";
 
 function toProfilePayload(user: {
   user_id: number;
@@ -24,7 +25,7 @@ function toProfilePayload(user: {
     email: user.email,
     profile_image: user.profile_image,
     job_title: user.job_title ?? null,
-    timezone: user.timezone || "Asia/Bangkok",
+    timezone: resolveIanaTimeZone(user.timezone),
   };
 }
 

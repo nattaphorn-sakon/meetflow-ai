@@ -23,7 +23,7 @@ export default function MeetingDetailPage() {
   const router = useRouter();
   const { meeting, loading, missing } = useMeetingById(params.id);
   const { user } = useAuth();
-  const { deleteMeeting } = useApp();
+  const { refresh } = useApp();
   const { showToast } = useToast();
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [sessionDates, setSessionDates] = useState<string[]>([]);
@@ -106,9 +106,19 @@ export default function MeetingDetailPage() {
         isOpen={deleteOpen}
         onClose={() => setDeleteOpen(false)}
         onConfirm={() => {
-          deleteMeeting(meeting.id);
-          showToast("Meeting deleted");
-          router.push("/meetings");
+          void (async () => {
+            const result = await api.deleteMeeting(meeting.id);
+            if (!result.ok) {
+              showToast(
+                result.message || "You cannot delete this meeting.",
+                "error"
+              );
+              return;
+            }
+            await refresh();
+            showToast("Meeting deleted");
+            router.push("/meetings");
+          })();
         }}
         title="Delete meeting"
         message={`Delete ${meeting.title}?`}

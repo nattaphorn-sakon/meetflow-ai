@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ChevronDown, X } from "lucide-react";
 
 import AssigneeSelect from "@/app/components/task/AssigneeSelect";
 import DueDateField from "@/app/components/task/DueDateField";
@@ -18,7 +18,80 @@ export type CreateTaskFormValue = {
   dueDate: string;
   assignee: DirectoryMember;
   status: TaskStatus;
+  projectId?: number;
 };
+
+function ProjectSelect({
+  projects,
+  value,
+  onChange,
+}: {
+  projects: { id: number; title: string }[];
+  value: number | null;
+  onChange: (id: number | null) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const selected = projects.find((project) => project.id === value);
+
+  useEffect(() => {
+    function onPointerDown(event: MouseEvent) {
+      if (!rootRef.current?.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setOpen(false);
+    }
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, []);
+
+  return (
+    <div ref={rootRef} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((current) => !current)}
+        className="flex h-11 w-full items-center justify-between rounded-full border border-slate-200 bg-white px-4 text-left text-sm outline-none transition focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+      >
+        <span
+          className={`min-w-0 flex-1 truncate ${
+            selected ? "font-medium text-slate-800" : "text-slate-400"
+          }`}
+        >
+          {selected ? selected.title : "Select a project"}
+        </span>
+        <ChevronDown size={14} className="shrink-0 text-slate-400" />
+      </button>
+      {open ? (
+        <div className="absolute z-50 mt-1 max-h-56 w-full overflow-y-auto rounded-2xl border border-slate-200 bg-white p-1 shadow-lg">
+          {projects.map((project) => {
+            const active = project.id === value;
+            return (
+              <button
+                key={project.id}
+                type="button"
+                onClick={() => {
+                  onChange(project.id);
+                  setOpen(false);
+                }}
+                className={`flex w-full items-center rounded-xl px-3 py-2 text-left text-sm font-medium text-slate-800 transition ${
+                  active ? "bg-blue-50" : "hover:bg-slate-50"
+                }`}
+              >
+                <span className="truncate">{project.title}</span>
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 type CreateTaskModalProps = {
   isOpen: boolean;
@@ -36,6 +109,9 @@ type CreateTaskModalProps = {
     priority?: TaskPriorityUi;
   };
   projectLabel?: string;
+  projects?: { id: number; title: string }[];
+  projectId?: number | null;
+  onProjectIdChange?: (id: number | null) => void;
   showDescription?: boolean;
   showStatus?: boolean;
 };
@@ -47,6 +123,9 @@ export default function CreateTaskModal({
   onCreateTask,
   defaults,
   projectLabel,
+  projects,
+  projectId = null,
+  onProjectIdChange,
   showDescription = false,
   showStatus = false,
 }: CreateTaskModalProps) {
@@ -71,6 +150,7 @@ export default function CreateTaskModal({
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!taskName.trim() || saving) return;
+    if (projects?.length && (!projectId || projectId <= 0)) return;
     const assignee = members.find(
       (member) => toUserId(member.userId) === assigneeUserId
     );
@@ -87,6 +167,7 @@ export default function CreateTaskModal({
         dueDate: submittedDate,
         assignee,
         status,
+        projectId: projectId ?? undefined,
       });
       if (result === false) return;
       setTaskName("");
@@ -139,17 +220,19 @@ export default function CreateTaskModal({
             </div>
           ) : null}
 
-          <div className="flex flex-col gap-1.5">
-            <label className={labelClass}>Assignee</label>
-            <AssigneeSelect
-              members={members}
-              value={assigneeUserId}
-              onChange={setAssigneeUserId}
-              size="md"
-            />
-          </div>
-
-          {projectLabel ? (
+          {projects && projects.length > 0 ? (
+            <div className="flex flex-col gap-1.5">
+              <label className={labelClass}>Project</label>
+              <ProjectSelect
+                projects={projects}
+                value={projectId}
+                onChange={(id) => {
+                  setAssigneeUserId(null);
+                  onProjectIdChange?.(id);
+                }}
+              />
+            </div>
+          ) : projectLabel ? (
             <div className="flex flex-col gap-1.5">
               <label className={labelClass}>Project</label>
               <input
@@ -160,6 +243,16 @@ export default function CreateTaskModal({
               />
             </div>
           ) : null}
+
+          <div className="flex flex-col gap-1.5">
+            <label className={labelClass}>Assignee</label>
+            <AssigneeSelect
+              members={members}
+              value={assigneeUserId}
+              onChange={setAssigneeUserId}
+              size="md"
+            />
+          </div>
 
           {showStatus ? (
             <div className="flex flex-col gap-1.5">
@@ -190,7 +283,11 @@ export default function CreateTaskModal({
             </button>
             <button
               type="submit"
-              disabled={!assigneeUserId || saving}
+              disabled={
+                !assigneeUserId ||
+                saving ||
+                Boolean(projects?.length && (!projectId || projectId <= 0))
+              }
               className="flex-1 rounded-full bg-blue-600 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {saving ? "Creating..." : "Create Task"}

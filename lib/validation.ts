@@ -238,7 +238,11 @@ export const profilePatchSchema = z.object({
   lastName: z.string().optional(),
   job_title: z.string().optional().nullable(),
   jobTitle: z.string().optional().nullable(),
-  timezone: z.string().optional().nullable(),
+  timezone: z
+    .string()
+    .optional()
+    .nullable()
+    .transform((value) => (value == null ? value : value.trim())),
   profile_image: z.string().nullable().optional(),
 });
 

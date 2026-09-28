@@ -15,7 +15,7 @@ import {
 } from "@/lib/schema";
 import { mapTaskStatusToDb, mapTaskStatusToUi, mapTaskPriorityToDb } from "@/lib/task-status";
 import { assertProjectAccess, canAccessProject, getProjectRow, listProjectMembers } from "@/services/project.service";
-import { isWorkspaceMember } from "@/services/workspace.service";
+import { isWorkspaceMember, resolveWorkspaceOwnerId } from "@/services/workspace.service";
 import { assertMeetingAccess, getMeetingRow } from "@/services/meeting.service";
 import { firstName, NOTIFICATION_TYPES } from "@/lib/notification-types";
 import { mentionedUserIds, mentionsToPlainText } from "@/lib/comment-mentions";
@@ -273,6 +273,19 @@ export async function createTask(
   return task;
 }
 
+async function assertCanManageTask(task: TaskRecord, userId: number) {
+  if (task.assigned_to === userId) return;
+  const project = await getProjectRow(task.project_id);
+  const ownerId = await resolveWorkspaceOwnerId(
+    asNumber(project.workspace_id)
+  );
+  if (ownerId === userId) return;
+  throw new HttpError(
+    403,
+    "Only the assigned person or workspace owner can change this task."
+  );
+}
+
 export async function updateTask(
   taskId: number,
   userId: number,
@@ -280,6 +293,7 @@ export async function updateTask(
 ) {
   await ensureTaskStatusColumn();
   const current = await getTaskForUser(taskId, userId);
+  await assertCanManageTask(current, userId);
   const sets: string[] = [];
   const params: SqlParams = [];
   if (typeof patch.title === "string") {
@@ -350,7 +364,8 @@ export async function updateTask(
 }
 
 export async function deleteTask(taskId: number, userId: number) {
-  await getTaskForUser(taskId, userId);
+  const task = await getTaskForUser(taskId, userId);
+  await assertCanManageTask(task, userId);
   await getPool().execute(`DELETE FROM tasks WHERE task_id = ?`, [taskId]);
 }
 

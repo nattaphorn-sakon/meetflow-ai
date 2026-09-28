@@ -1,6 +1,6 @@
 import type { RowDataPacket } from "mysql2";
 
-import { getPool, withTransaction } from "@/lib/db";
+import { getPool, withTransaction, type Queryable } from "@/lib/db";
 import { HttpError } from "@/lib/http";
 import { asNumber, asSqlDate, asString, insertRow, pickCol, type SqlParam, type SqlParams } from "@/lib/schema";
 import { isDuplicateError } from "@/lib/api-response";
@@ -11,6 +11,7 @@ import { assertUserExists, getPublicUserById } from "@/services/user.service";
 import {
   assertWorkspaceAccess,
   isWorkspaceMember,
+  resolveWorkspaceOwnerId,
 } from "@/services/workspace.service";
 
 export type ProjectMemberRecord = {
@@ -74,22 +75,85 @@ export async function getProjectRow(projectId: number): Promise<RowDataPacket> {
   return { ...rows[0], title: rows[0][title] ?? rows[0].title };
 }
 
+export async function alignProjectsWithWorkspaceOwner(
+  workspaceId: number,
+  ownerUserId?: number,
+  db: Queryable = getPool()
+) {
+  const ownerId =
+    ownerUserId && ownerUserId > 0
+      ? ownerUserId
+      : await resolveWorkspaceOwnerId(workspaceId, db);
+  if (!ownerId) return;
+
+  await db.execute(
+    `UPDATE project_members pm
+     INNER JOIN projects p ON p.project_id = pm.project_id
+     SET pm.project_role = CASE WHEN pm.user_id = ? THEN 'owner' ELSE 'member' END
+     WHERE p.workspace_id = ?`,
+    [ownerId, workspaceId]
+  );
+
+  const [projects] = await db.execute<RowDataPacket[]>(
+    `SELECT project_id FROM projects WHERE workspace_id = ?`,
+    [workspaceId]
+  );
+  for (const project of projects) {
+    const projectId = asNumber(project.project_id);
+    const [existing] = await db.execute<RowDataPacket[]>(
+      `SELECT user_id FROM project_members
+       WHERE project_id = ? AND user_id = ? LIMIT 1`,
+      [projectId, ownerId]
+    );
+    if (existing[0]) continue;
+    try {
+      await insertRow(
+        "project_members",
+        {
+          project_id: projectId,
+          user_id: ownerId,
+          project_role: "owner",
+        },
+        db
+      );
+    } catch (error) {
+      if (!isDuplicateError(error)) throw error;
+    }
+  }
+}
+
+function roleForWorkspaceOwner(userId: number, ownerId: number, fallback: string) {
+  if (ownerId > 0 && userId === ownerId) return "owner";
+  if (ownerId > 0) return "member";
+  return asString(fallback, "member").toLowerCase() === "owner" ? "owner" : "member";
+}
+
 export async function listProjectMembers(
   projectId: number
 ): Promise<ProjectMemberRecord[]> {
   const [rows] = await getPool().execute<RowDataPacket[]>(
-    `SELECT u.user_id, u.full_name, u.email, u.profile_image, pm.project_role
+    `SELECT u.user_id, u.full_name, u.email, u.profile_image, pm.project_role,
+            p.workspace_id
      FROM project_members pm
      JOIN users u ON u.user_id = pm.user_id
+     JOIN projects p ON p.project_id = pm.project_id
      WHERE pm.project_id = ?`,
     [projectId]
   );
+  const workspaceId = asNumber(rows[0]?.workspace_id);
+  const ownerId = workspaceId
+    ? await resolveWorkspaceOwnerId(workspaceId)
+    : 0;
   return rows.map((row) => ({
     user_id: asNumber(row.user_id),
     full_name: asString(row.full_name),
     email: asString(row.email),
     profile_image: row.profile_image ? asString(row.profile_image) : null,
-    project_role: asString(row.project_role, "member"),
+    project_role: roleForWorkspaceOwner(
+      asNumber(row.user_id),
+      ownerId,
+      asString(row.project_role, "member")
+    ),
   }));
 }
 
@@ -118,7 +182,13 @@ export async function listProjectsForUser(
     workspaceId ? [userId, userId, workspaceId] : [userId, userId]
   );
   const projects: ProjectRecord[] = [];
+  const alignedWorkspaces = new Set<number>();
   for (const row of rows) {
+    const workspaceId = asNumber(row.workspace_id);
+    if (workspaceId && !alignedWorkspaces.has(workspaceId)) {
+      alignedWorkspaces.add(workspaceId);
+      await alignProjectsWithWorkspaceOwner(workspaceId);
+    }
     projects.push({
       project_id: asNumber(row.project_id),
       workspace_id: asNumber(row.workspace_id),
@@ -140,6 +210,7 @@ export async function getProjectForUser(
 ): Promise<ProjectRecord> {
   const row = await getProjectRow(projectId);
   await assertProjectAccess(projectId, userId);
+  await alignProjectsWithWorkspaceOwner(asNumber(row.workspace_id));
   const startCol = await pickCol("projects", ["start_date", "startDate"]);
   const dueCol = await pickCol("projects", ["due_date", "dueDate", "deadline"]);
   const progressCol = await pickCol("projects", ["progress"]);
@@ -169,6 +240,7 @@ export async function createProject(
   }
 ): Promise<ProjectRecord> {
   await assertWorkspaceAccess(input.workspace_id, userId);
+  const workspaceOwnerId = await resolveWorkspaceOwnerId(input.workspace_id);
   const memberIds = [...new Set(input.member_ids ?? [])];
   for (const memberId of memberIds) {
     if (memberId === userId) continue;
@@ -198,12 +270,27 @@ export async function createProject(
       {
         project_id: id,
         user_id: userId,
-        project_role: "owner",
+        project_role: userId === workspaceOwnerId ? "owner" : "member",
       },
       conn
     );
+    if (workspaceOwnerId && workspaceOwnerId !== userId) {
+      try {
+        await insertRow(
+          "project_members",
+          {
+            project_id: id,
+            user_id: workspaceOwnerId,
+            project_role: "owner",
+          },
+          conn
+        );
+      } catch (error) {
+        if (!isDuplicateError(error)) throw error;
+      }
+    }
     for (const memberId of memberIds) {
-      if (memberId === userId) continue;
+      if (memberId === userId || memberId === workspaceOwnerId) continue;
       try {
         await insertRow(
           "project_members",
@@ -354,7 +441,15 @@ async function notifyProjectUpdated(
 }
 
 export async function deleteProject(projectId: number, userId: number) {
+  const row = await getProjectRow(projectId);
   await assertProjectAccess(projectId, userId);
+  const ownerId = await resolveWorkspaceOwnerId(asNumber(row.workspace_id));
+  if (ownerId !== userId) {
+    throw new HttpError(
+      403,
+      "Only the workspace owner can delete this project."
+    );
+  }
   await getPool().execute(`DELETE FROM projects WHERE project_id = ?`, [
     projectId,
   ]);

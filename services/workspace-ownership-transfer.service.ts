@@ -183,6 +183,13 @@ export async function acceptWorkspaceOwnershipTransfer(
     return transfer;
   });
   const transfer = accepted;
+  const { alignProjectsWithWorkspaceOwner } = await import(
+    "@/services/project.service"
+  );
+  await alignProjectsWithWorkspaceOwner(
+    transfer.workspace_id,
+    transfer.to_user_id
+  );
 
   const workspace = await getWorkspaceById(transfer.workspace_id);
   await createNotification({

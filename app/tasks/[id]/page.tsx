@@ -65,10 +65,12 @@ function mapComment(row: TaskCommentDto): TaskComment {
 export default function TaskDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
-  const { tasks, updateTask, profile, directory, projects } = useApp();
+  const { tasks, updateTask, profile, directory, projects, ready, workspaceDataLoading, activeWorkspace } =
+    useApp();
   const { user } = useAuth();
   const { showToast } = useToast();
   const task = tasks.find((item) => item.id === Number(params.id));
+  const waitingForTasks = !ready || workspaceDataLoading;
   const [commentText, setCommentText] = useState("");
   const [comments, setComments] = useState<TaskComment[]>([]);
   const [commentsLoading, setCommentsLoading] = useState(false);
@@ -133,6 +135,13 @@ export default function TaskDetailPage() {
   }
 
   if (!task) {
+    if (waitingForTasks) {
+      return (
+        <div className="min-w-0 p-1">
+          <p className="text-base text-slate-600">Loading task...</p>
+        </div>
+      );
+    }
     return (
       <div className="min-w-0 p-1">
         <p className="text-base text-slate-600">Task not found.</p>
@@ -150,6 +159,11 @@ export default function TaskDetailPage() {
   const labelClass =
     "text-[13px] font-semibold uppercase tracking-wider text-slate-500";
   const resolvedTask = task;
+  const canEdit = Boolean(
+    user?.userId &&
+      (activeWorkspace?.owner?.toLowerCase() === "owner" ||
+        user.userId === resolvedTask.assigneeUserId)
+  );
   const view = draft ?? detailsSnapshot(resolvedTask);
   const dirty =
     view.status !== resolvedTask.status ||
@@ -165,7 +179,7 @@ export default function TaskDetailPage() {
   }
 
   async function saveDetails() {
-    if (!dirty) return;
+    if (!dirty || !canEdit) return;
     setSavingDetails(true);
     try {
       await updateTask(resolvedTask.id, {
@@ -295,6 +309,7 @@ export default function TaskDetailPage() {
                   <label className={labelClass}>Status</label>
                   <StatusSelect
                     value={view.status}
+                    disabled={!canEdit}
                     onChange={(status) => patchDraft({ status })}
                   />
                 </div>
@@ -302,6 +317,7 @@ export default function TaskDetailPage() {
                   <label className={labelClass}>Priority</label>
                   <PrioritySelect
                     value={view.priority}
+                    disabled={!canEdit}
                     onChange={(priority) => patchDraft({ priority })}
                   />
                 </div>
@@ -311,6 +327,7 @@ export default function TaskDetailPage() {
                     members={assigneeMembers}
                     value={view.assigneeUserId}
                     size="md"
+                    disabled={!canEdit}
                     onChange={(userId) => patchDraft({ assigneeUserId: userId })}
                   />
                 </div>
@@ -318,6 +335,7 @@ export default function TaskDetailPage() {
                   <label className={labelClass}>Due Date</label>
                   <DueDateField
                     value={view.dueDate}
+                    disabled={!canEdit}
                     onChange={(dueDate) => patchDraft({ dueDate })}
                   />
                 </div>
@@ -328,6 +346,7 @@ export default function TaskDetailPage() {
                     <span>{task.project}</span>
                   </div>
                 </div>
+                {canEdit ? (
                 <div className="flex items-center gap-3 pt-1">
                   <button
                     type="button"
@@ -346,6 +365,7 @@ export default function TaskDetailPage() {
                     {savingDetails ? "Saving..." : "Save"}
                   </button>
                 </div>
+                ) : null}
               </div>
 
               <div className="flex flex-col gap-4 rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm">

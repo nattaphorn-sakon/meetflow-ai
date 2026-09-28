@@ -1,9 +1,16 @@
 "use client";
 
+import { useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
-import { Calendar, Flag } from "lucide-react";
+import { Calendar, Flag, Trash2 } from "lucide-react";
+
+import ConfirmDialog from "@/app/components/ui/ConfirmDialog";
 import UserAvatar from "@/app/components/ui/UserAvatar";
 import ProfileLink from "@/app/components/ui/ProfileLink";
+import { useApp } from "@/app/context/AppContext";
+import { useAuth } from "@/app/context/AuthContext";
+import { useToast } from "@/app/components/ui/Toast";
 
 type TaskCardProps = {
   id?: string | number;
@@ -32,6 +39,17 @@ export default function TaskCard({
   assigneeName,
   assigneeProfileImage,
 }: TaskCardProps) {
+  const { deleteTask, activeWorkspace } = useApp();
+  const { user } = useAuth();
+  const { showToast } = useToast();
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const isWorkspaceOwner = activeWorkspace?.owner?.toLowerCase() === "owner";
+  const canDelete = Boolean(
+    user?.userId &&
+      (isWorkspaceOwner ||
+        (assigneeUserId && user.userId === assigneeUserId))
+  );
+
   const flagColor =
     priority === "High"
       ? "text-red-500"
@@ -40,14 +58,16 @@ export default function TaskCard({
       : "text-emerald-500";
 
   return (
+    <div className="group relative">
     <Link href={`/tasks/${id}`} className="block">
       <div className="flex flex-col gap-4 rounded-2xl border border-slate-100 bg-white p-5 shadow-sm transition hover:shadow-md cursor-pointer">
-        <div>
+        <div className="flex items-start justify-between gap-3">
           <span
             className={`inline-block rounded-md px-2.5 py-1 text-sm font-medium ${tagColor}`}
           >
             {tag}
           </span>
+          {canDelete ? <span className="h-8 w-8 shrink-0" aria-hidden /> : null}
         </div>
 
         <h3 className="text-lg font-medium leading-snug text-slate-600">
@@ -89,5 +109,46 @@ export default function TaskCard({
         </div>
       </div>
     </Link>
+      {canDelete ? (
+        <button
+          type="button"
+          aria-label={`Delete ${title}`}
+          onClick={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            setConfirmOpen(true);
+          }}
+          className="absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-full text-slate-400 transition hover:bg-red-50 hover:text-red-600"
+        >
+          <Trash2 size={16} />
+        </button>
+      ) : null}
+      {confirmOpen
+        ? createPortal(
+            <ConfirmDialog
+              isOpen={confirmOpen}
+              onClose={() => setConfirmOpen(false)}
+              onConfirm={() => {
+                void (async () => {
+                  try {
+                    await deleteTask(Number(id));
+                    showToast("Task deleted");
+                  } catch (error) {
+                    showToast(
+                      error instanceof Error
+                        ? error.message
+                        : "Unable to delete task.",
+                      "error"
+                    );
+                  }
+                })();
+              }}
+              title="Delete task?"
+              message="This action cannot be undone."
+            />,
+            document.body
+          )
+        : null}
+    </div>
   );
 }

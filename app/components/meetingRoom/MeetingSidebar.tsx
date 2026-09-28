@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Radio, MessageSquare, FileText } from "lucide-react";
+import { Radio, MessageSquare, FileText, X } from "lucide-react";
 import type { Meeting } from "@/app/types";
 import { useApp } from "@/app/context/AppContext";
 import UserAvatar from "@/app/components/ui/UserAvatar";
@@ -9,7 +9,7 @@ import type { LiveTranscriptLine } from "@/app/hooks/useMeetingTranscription";
 import {
   MAX_MEETING_CHAT_LENGTH,
 } from "@/app/hooks/useMeetingChat";
-import type { MeetingChatMessageDto } from "@/app/lib/api";
+import { resolveIanaTimeZone } from "@/app/lib/timezone";
 
 type MeetingSidebarProps = {
   meeting?: Meeting;
@@ -23,13 +23,14 @@ type MeetingSidebarProps = {
   chatSending?: boolean;
   chatError?: string | null;
   onSendChat?: (message: string) => Promise<boolean>;
+  onClose?: () => void;
 };
 
 function formatLineTime(value: string, timeZone = "Asia/Bangkok") {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
   return date.toLocaleTimeString("en-US", {
-    timeZone,
+    timeZone: resolveIanaTimeZone(timeZone),
     hour: "numeric",
     minute: "2-digit",
   });
@@ -47,6 +48,7 @@ export default function MeetingSidebar({
   chatSending = false,
   chatError = null,
   onSendChat,
+  onClose,
 }: MeetingSidebarProps) {
   const { updateMeeting } = useApp();
   const [activeTab, setActiveTab] = useState<"transcript" | "chat" | "notes">(
@@ -145,7 +147,7 @@ export default function MeetingSidebar({
   };
 
   return (
-    <aside className="flex h-full w-80 shrink-0 flex-col border-l border-slate-200 bg-white text-slate-900 dark:border-slate-800/80 dark:bg-[#0b101b] dark:text-white">
+    <aside className="flex h-full w-80 max-w-full shrink-0 flex-col border-l border-slate-200 bg-white text-slate-900 dark:border-slate-800/80 dark:bg-[#0b101b] dark:text-white">
       <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3 text-xs text-slate-500 dark:border-slate-800/80 dark:text-slate-400">
         <button
           type="button"
@@ -188,6 +190,16 @@ export default function MeetingSidebar({
           <FileText size={14} />
           <span>Notes</span>
         </button>
+        {onClose ? (
+          <button
+            type="button"
+            onClick={onClose}
+            className="ml-2 rounded-lg p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-white"
+            aria-label="Close panel"
+          >
+            <X size={16} />
+          </button>
+        ) : null}
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">

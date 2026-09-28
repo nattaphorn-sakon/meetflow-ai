@@ -1,9 +1,16 @@
 "use client";
 
+import { useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
-import { Flag } from "lucide-react";
+import { Flag, Trash2 } from "lucide-react";
+
+import ConfirmDialog from "@/app/components/ui/ConfirmDialog";
 import UserAvatar from "@/app/components/ui/UserAvatar";
 import ProfileLink from "@/app/components/ui/ProfileLink";
+import { useApp } from "@/app/context/AppContext";
+import { useAuth } from "@/app/context/AuthContext";
+import { useToast } from "@/app/components/ui/Toast";
 import { taskStatusSolidClass } from "@/lib/task-status";
 
 type TaskItem = {
@@ -29,6 +36,13 @@ type TaskTableProps = {
 const defaultTasks: TaskItem[] = [];
 
 export default function TaskTable({ tasks = defaultTasks }: TaskTableProps) {
+  const { deleteTask, activeWorkspace } = useApp();
+  const { user } = useAuth();
+  const { showToast } = useToast();
+  const [pendingId, setPendingId] = useState<number | null>(null);
+  const pendingTask = tasks.find((task) => Number(task.id) === pendingId);
+  const isWorkspaceOwner = activeWorkspace?.owner?.toLowerCase() === "owner";
+
   const getFlagColor = (priority: string) => {
     switch (priority) {
       case "High":
@@ -53,6 +67,9 @@ export default function TaskTable({ tasks = defaultTasks }: TaskTableProps) {
             <th className="px-6 py-4 font-semibold">Priority</th>
             <th className="px-6 py-4 font-semibold">Due</th>
             <th className="px-6 py-4 font-semibold">Status</th>
+            <th className="w-14 px-4 py-4 font-semibold">
+              <span className="sr-only">Delete</span>
+            </th>
           </tr>
         </thead>
 
@@ -117,10 +134,55 @@ export default function TaskTable({ tasks = defaultTasks }: TaskTableProps) {
                   {task.status}
                 </span>
               </td>
+              <td className="px-4 py-4">
+                {user?.userId &&
+                (isWorkspaceOwner ||
+                  (task.assigneeUserId &&
+                    user.userId === task.assigneeUserId)) ? (
+                  <button
+                    type="button"
+                    aria-label={`Delete ${task.title}`}
+                    onClick={(event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      setPendingId(Number(task.id));
+                    }}
+                    className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 transition hover:bg-red-50 hover:text-red-600"
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                ) : null}
+              </td>
             </tr>
           ))}
         </tbody>
       </table>
+      {pendingTask
+        ? createPortal(
+            <ConfirmDialog
+              isOpen
+              onClose={() => setPendingId(null)}
+              onConfirm={() => {
+                void (async () => {
+                  try {
+                    await deleteTask(Number(pendingTask.id));
+                    showToast("Task deleted");
+                  } catch (error) {
+                    showToast(
+                      error instanceof Error
+                        ? error.message
+                        : "Unable to delete task.",
+                      "error"
+                    );
+                  }
+                })();
+              }}
+              title="Delete task?"
+              message="This action cannot be undone."
+            />,
+            document.body
+          )
+        : null}
     </div>
   );
 }

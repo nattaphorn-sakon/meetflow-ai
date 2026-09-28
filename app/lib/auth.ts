@@ -1,19 +1,17 @@
 import type { AuthUser, UserRole } from "@/app/types";
 import { DEFAULT_USER_SETTINGS, mergeUserSettings } from "@/app/lib/settings";
+import {
+  DEFAULT_TIMEZONE,
+  PROFILE_TIMEZONES,
+  isProfileTimezone,
+  resolveIanaTimeZone,
+} from "@/app/lib/timezone";
+
+export { DEFAULT_TIMEZONE, PROFILE_TIMEZONES, resolveIanaTimeZone };
 
 const AUTH_KEY = "meetflow-auth-user";
 const USERS_KEY = "meetflow-auth-users";
 const SESSION_FLAG = "meetflow-auth-session";
-
-export const DEFAULT_TIMEZONE = "Asia/Bangkok";
-
-export const PROFILE_TIMEZONES = [
-  "Asia/Bangkok",
-  "Eastern Time (UTC-5)",
-  "Pacific Time (UTC-8)",
-  "Central European Time (UTC+1)",
-  "Indochina Time (UTC+7)",
-] as const;
 
 export type ProfileFields = {
   firstName: string;
@@ -38,7 +36,7 @@ export function withUserProfile(user: AuthUser): AuthUser {
   return withUserRole({
     ...user,
     jobTitle: user.jobTitle ?? "",
-    timezone: user.timezone || DEFAULT_TIMEZONE,
+    timezone: resolveIanaTimeZone(user.timezone),
     settings: mergeUserSettings(user.settings ?? DEFAULT_USER_SETTINGS),
   });
 }
@@ -49,7 +47,7 @@ export function sanitizeProfileInput(input: ProfileFields): ProfileFields {
     lastName: input.lastName.trim(),
     email: input.email.trim(),
     jobTitle: input.jobTitle.trim(),
-    timezone: input.timezone.trim(),
+    timezone: resolveIanaTimeZone(input.timezone),
   };
 }
 
@@ -59,11 +57,7 @@ export function validateProfileInput(input: ProfileFields): string | null {
   if (!profile.lastName) return "Last name is required.";
   if (!profile.email) return "Email address is required.";
   if (!isValidEmail(profile.email)) return "Enter a valid email address.";
-  if (
-    !PROFILE_TIMEZONES.includes(
-      profile.timezone as (typeof PROFILE_TIMEZONES)[number]
-    )
-  ) {
+  if (!isProfileTimezone(profile.timezone)) {
     return "Select a valid timezone.";
   }
   return null;

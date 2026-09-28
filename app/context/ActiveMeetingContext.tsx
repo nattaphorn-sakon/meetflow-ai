@@ -16,6 +16,8 @@ type ActiveMeetingContextValue = {
   activeMeetingId: string | null;
   openActiveMeeting: (meetingId: string) => void;
   closeActiveMeeting: () => void;
+  leaveActiveMeeting: () => void;
+  registerLeaveHandler: (handler: (() => void) | null) => void;
 };
 
 const ActiveMeetingContext = createContext<ActiveMeetingContextValue | null>(
@@ -36,10 +38,23 @@ export function ActiveMeetingProvider({ children }: { children: ReactNode }) {
   const [activeMeetingId, setActiveMeetingId] = useState<string | null>(null);
   const leftMeetingIdRef = useRef<string | null>(null);
   const prevPathnameRef = useRef(pathname);
+  const leaveHandlerRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
+    const match = pathname.match(/^\/meetings\/(\d+)\/room\/?$/);
+    if (match) {
+      const id = String(Number(match[1]));
+      const roomPath = meetingRoomPath(id);
+      const prev = prevPathnameRef.current;
+      const enteringFromOutside =
+        prev !== roomPath && prev !== `${roomPath}/`;
+      if (enteringFromOutside) leftMeetingIdRef.current = null;
+      if (leftMeetingIdRef.current !== id) {
+        setActiveMeetingId(id);
+      }
+    }
     prevPathnameRef.current = pathname;
-  });
+  }, [pathname]);
 
   const openActiveMeeting = useCallback(
     (meetingId: string) => {
@@ -64,15 +79,40 @@ export function ActiveMeetingProvider({ children }: { children: ReactNode }) {
   );
 
   const closeActiveMeeting = useCallback(() => {
+    leaveHandlerRef.current = null;
     setActiveMeetingId((current) => {
       if (current) leftMeetingIdRef.current = current;
       return null;
     });
   }, []);
 
+  const registerLeaveHandler = useCallback((handler: (() => void) | null) => {
+    leaveHandlerRef.current = handler;
+  }, []);
+
+  const leaveActiveMeeting = useCallback(() => {
+    if (leaveHandlerRef.current) {
+      leaveHandlerRef.current();
+      return;
+    }
+    closeActiveMeeting();
+  }, [closeActiveMeeting]);
+
   const value = useMemo(
-    () => ({ activeMeetingId, openActiveMeeting, closeActiveMeeting }),
-    [activeMeetingId, closeActiveMeeting, openActiveMeeting]
+    () => ({
+      activeMeetingId,
+      openActiveMeeting,
+      closeActiveMeeting,
+      leaveActiveMeeting,
+      registerLeaveHandler,
+    }),
+    [
+      activeMeetingId,
+      closeActiveMeeting,
+      leaveActiveMeeting,
+      openActiveMeeting,
+      registerLeaveHandler,
+    ]
   );
 
   return (

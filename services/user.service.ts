@@ -16,6 +16,7 @@ import {
 } from "@/lib/schema";
 import type { SessionUser } from "@/lib/auth-server";
 import { getUserPresence } from "@/lib/app-presence";
+import { resolveIanaTimeZone } from "@/app/lib/timezone";
 
 export type PublicUser = {
   user_id: number;
@@ -63,7 +64,7 @@ function mapPublicSearchRow(row: RowDataPacket): PublicUser {
     email: asString(row.email),
     profile_image: asNullableString(row.profile_image),
     job_title: asNullableString(row.job_title),
-    timezone: asString(row.timezone, "Asia/Bangkok"),
+    timezone: resolveIanaTimeZone(asString(row.timezone, "Asia/Bangkok")),
   };
 }
 
@@ -235,7 +236,7 @@ export async function updateCurrentUserProfile(
   }
   if (input.timezone !== undefined) {
     sets.push(`timezone = ?`);
-    params.push(input.timezone || "Asia/Bangkok");
+    params.push(resolveIanaTimeZone(input.timezone));
   }
   if (input.profile_image !== undefined) {
     sets.push(`profile_image = ?`);

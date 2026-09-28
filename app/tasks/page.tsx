@@ -10,16 +10,27 @@ import TaskTable from "@/app/components/task/TaskTable";
 import StatusSelect from "@/app/components/task/StatusSelect";
 import CreateTaskModal from "@/app/components/task/CreateTaskModal";
 import { useApp } from "@/app/context/AppContext";
+import { useAuth } from "@/app/context/AuthContext";
 import { useToast } from "@/app/components/ui/Toast";
 import { assigneeCandidates } from "@/app/lib/assignee-options";
 import type { TaskStatus } from "@/app/types";
 
 export default function TasksPage() {
-  const { tasks, directory, projects, createTask, updateTask, workspaceDataLoading } = useApp();
+  const {
+    tasks,
+    directory,
+    projects,
+    createTask,
+    updateTask,
+    workspaceDataLoading,
+    activeWorkspace,
+  } = useApp();
+  const { user } = useAuth();
   const { showToast } = useToast();
   const [viewMode, setViewMode] = useState<"kanban" | "table">("kanban");
   const [searchQuery, setSearchQuery] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [createProjectId, setCreateProjectId] = useState<number | null>(null);
 
   const filtered = useMemo(
     () =>
@@ -34,11 +45,30 @@ export default function TasksPage() {
   const byStatus = (status: TaskStatus) =>
     filtered.filter((task) => task.status === status);
 
-  const defaultProject = projects[0];
-  const assigneeMembers = useMemo(
-    () => assigneeCandidates(directory, defaultProject),
-    [defaultProject, directory]
+  const selectedProject = useMemo(
+    () => projects.find((project) => project.id === createProjectId) ?? null,
+    [createProjectId, projects]
   );
+  const assigneeMembers = useMemo(
+    () => assigneeCandidates(directory, selectedProject),
+    [directory, selectedProject]
+  );
+
+  const isWorkspaceOwner = activeWorkspace?.owner?.toLowerCase() === "owner";
+  const canEditTask = (assigneeUserId?: number | null) =>
+    Boolean(
+      user?.userId &&
+        (isWorkspaceOwner || user.userId === assigneeUserId)
+    );
+
+  const openCreateModal = () => {
+    if (projects.length === 0) {
+      showToast("Create a project first.", "error");
+      return;
+    }
+    setCreateProjectId(projects.length === 1 ? projects[0].id : null);
+    setIsModalOpen(true);
+  };
 
   return (
     <div className="flex w-full min-w-0 flex-col gap-6">
@@ -59,7 +89,7 @@ export default function TasksPage() {
         <TaskHeader
           viewMode={viewMode}
           onViewChange={setViewMode}
-          onNewTaskClick={() => setIsModalOpen(true)}
+          onNewTaskClick={openCreateModal}
         />
       </div>
 
@@ -106,7 +136,9 @@ export default function TasksPage() {
                   <StatusSelect
                     size="sm"
                     value={task.status}
+                    disabled={!canEditTask(task.assigneeUserId)}
                     onChange={(status) => {
+                      if (!canEditTask(task.assigneeUserId)) return;
                       void updateTask(task.id, { status }).catch((error) => {
                         showToast(
                           error instanceof Error
@@ -128,17 +160,26 @@ export default function TasksPage() {
 
       <CreateTaskModal
         isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
+        onClose={() => {
+          setIsModalOpen(false);
+          setCreateProjectId(null);
+        }}
         members={assigneeMembers}
+        projects={projects.map((project) => ({
+          id: project.id,
+          title: project.title,
+        }))}
+        projectId={createProjectId}
+        onProjectIdChange={(id) => setCreateProjectId(id)}
         onCreateTask={async (newTask) => {
-          const projectId = defaultProject?.id;
+          const projectId = newTask.projectId ?? createProjectId;
           if (!projectId || projectId <= 0) {
-            showToast("Create a project first.", "error");
-            return;
+            showToast("Select a project.", "error");
+            return false;
           }
           if (!newTask.assignee?.userId) {
             showToast("Select an assignee.", "error");
-            return;
+            return false;
           }
           try {
             await createTask({
@@ -154,6 +195,7 @@ export default function TasksPage() {
               error instanceof Error ? error.message : "Unable to create task.",
               "error"
             );
+            return false;
           }
         }}
       />
