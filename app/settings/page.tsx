@@ -6,12 +6,6 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/app/context/AuthContext";
 import { useToast } from "@/app/components/ui/Toast";
 import { DEFAULT_USER_SETTINGS, mergeUserSettings } from "@/app/lib/settings";
-import {
-  DEFAULT_TIMEZONE,
-  PROFILE_TIMEZONES,
-  resolveIanaTimeZone,
-} from "@/app/lib/auth";
-import { api } from "@/app/lib/api";
 import type { LanguagePreference, ThemePreference, TimeFormatPreference, UserSettings } from "@/app/types";
 import {
   Globe,
@@ -32,14 +26,6 @@ import {
 
 type SettingsTab = "general" | "notifications" | "integrations" | "security";
 
-const TIMEZONE_LABELS: Record<string, string> = {
-  "Asia/Bangkok": "Indochina Time (UTC+7) — Bangkok",
-  "America/New_York": "Eastern Time (UTC-5)",
-  "America/Los_Angeles": "Pacific Time (UTC-8)",
-  "Europe/Berlin": "Central European Time (UTC+1)",
-  "Asia/Ho_Chi_Minh": "Indochina Time (UTC+7) — Ho Chi Minh",
-};
-
 export default function SettingsPage() {
   const [activeTab, setActiveTab] = useState<SettingsTab>("general");
   const [isSaving, setIsSaving] = useState(false);
@@ -47,7 +33,7 @@ export default function SettingsPage() {
   const [error, setError] = useState("");
 
   const { setTheme } = useTheme();
-  const { user, ready, logout, updateSettings, updateProfile, applyUser } = useAuth();
+  const { user, ready, logout, updateSettings } = useAuth();
   const { showToast } = useToast();
   const router = useRouter();
 
@@ -55,7 +41,6 @@ export default function SettingsPage() {
   const [general, setGeneral] = useState({
     language: "en" as LanguagePreference,
     timeFormat: "12h" as TimeFormatPreference,
-    timezone: DEFAULT_TIMEZONE,
   });
   const [notifications, setNotifications] = useState(DEFAULT_USER_SETTINGS.notifications);
   const [integrations, setIntegrations] = useState(DEFAULT_USER_SETTINGS.integrations);
@@ -79,7 +64,6 @@ export default function SettingsPage() {
       setGeneral({
         language: settings.language,
         timeFormat: settings.timeFormat,
-        timezone: resolveIanaTimeZone(user.timezone),
       });
       setNotifications(settings.notifications);
       setIntegrations(settings.integrations);
@@ -175,32 +159,6 @@ export default function SettingsPage() {
       if (persistError) {
         setError(persistError);
         showToast(persistError, "error");
-        return;
-      }
-      const profileResult = await api.patchProfile({
-        first_name: user.firstName,
-        last_name: user.lastName,
-        job_title: user.jobTitle ?? "",
-        timezone: general.timezone,
-      });
-      if (!profileResult.ok || !profileResult.data) {
-        const message =
-          profileResult.message || "Could not save timezone. Please try again.";
-        setError(message);
-        showToast(message, "error");
-        return;
-      }
-      applyUser(profileResult.data);
-      const profileError = updateProfile({
-        firstName: user.firstName,
-        lastName: user.lastName,
-        email: user.email,
-        jobTitle: user.jobTitle ?? "",
-        timezone: general.timezone,
-      });
-      if (profileError) {
-        setError(profileError);
-        showToast(profileError, "error");
         return;
       }
       setTheme(data.settings.theme);
@@ -350,26 +308,6 @@ export default function SettingsPage() {
                 >
                   <option value="12h">12-hour (1:00 PM)</option>
                   <option value="24h">24-hour (13:00)</option>
-                </select>
-              </div>
-
-              <div className="form-group full-width">
-                <label htmlFor="settings-timezone">Timezone</label>
-                <select
-                  id="settings-timezone"
-                  value={general.timezone}
-                  onChange={(event) =>
-                    setGeneral({
-                      ...general,
-                      timezone: resolveIanaTimeZone(event.target.value),
-                    })
-                  }
-                >
-                  {PROFILE_TIMEZONES.map((zone) => (
-                    <option key={zone} value={zone}>
-                      {TIMEZONE_LABELS[zone] ?? zone}
-                    </option>
-                  ))}
                 </select>
               </div>
             </div>
