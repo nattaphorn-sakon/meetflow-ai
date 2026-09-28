@@ -234,7 +234,9 @@ export default function WorkspaceCard({
           )
         : null}
 
-      <Modal isOpen={editOpen} onClose={() => setEditOpen(false)} title="Edit Workspace">
+      {editOpen
+        ? createPortal(
+            <Modal isOpen={editOpen} onClose={() => setEditOpen(false)} title="Edit Workspace">
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -325,7 +327,10 @@ export default function WorkspaceCard({
             </button>
           </div>
         </form>
-      </Modal>
+            </Modal>,
+            document.body
+          )
+        : null}
 
       {confirmOpen
         ? createPortal(
