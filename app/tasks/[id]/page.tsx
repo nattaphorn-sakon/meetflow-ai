@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import {
-  Paperclip,
   Activity as ActivityIcon,
 } from "lucide-react";
 import { useApp } from "@/app/context/AppContext";
@@ -18,6 +17,7 @@ import CommentComposer from "@/app/components/task/CommentComposer";
 import DueDateField from "@/app/components/task/DueDateField";
 import PrioritySelect from "@/app/components/task/PrioritySelect";
 import StatusSelect from "@/app/components/task/StatusSelect";
+import TaskAttachments from "@/app/components/task/TaskAttachments";
 import UserAvatar from "@/app/components/ui/UserAvatar";
 import ProfileLink from "@/app/components/ui/ProfileLink";
 import { encodeMentionsInText } from "@/lib/comment-mentions";
@@ -368,15 +368,11 @@ export default function TaskDetailPage() {
                 ) : null}
               </div>
 
-              <div className="flex flex-col gap-4 rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2 text-sm font-semibold text-slate-600">
-                    <Paperclip size={16} className="text-slate-400" />
-                    <span>Attachments</span>
-                  </div>
-                  <span className="text-sm text-slate-400">0 files</span>
-                </div>
-              </div>
+              <TaskAttachments
+                taskId={task.id}
+                canEdit={canEdit}
+                currentUserId={user?.userId}
+              />
             </div>
           </div>
     </div>
