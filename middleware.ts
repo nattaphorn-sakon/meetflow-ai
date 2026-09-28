@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
-import { homePathForRole, roleFromAuthToken } from "@/lib/home-path";
+import { roleFromAuthToken } from "@/lib/home-path";
 
 const AUTH_COOKIE = "meetflow_token";
 
@@ -29,11 +29,6 @@ function isProtectedPath(pathname: string): boolean {
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const token = request.cookies.get(AUTH_COOKIE)?.value;
-  const isAuthPage =
-    pathname === "/login" ||
-    pathname === "/register" ||
-    pathname === "/forgot-password";
-
   const role = token ? roleFromAuthToken(token) : null;
 
   if (isProtectedPath(pathname) && !role) {
@@ -52,9 +47,9 @@ export function middleware(request: NextRequest) {
     return response;
   }
 
-  if (isAuthPage && role) {
-    return NextResponse.redirect(new URL(homePathForRole(role), request.url));
-  }
+  // Do not bounce /login from middleware. The cookie is not signature-checked
+  // here, so a stale token would trap the user: AuthGate sends them to login,
+  // then this redirect sends them back to dashboard with no working session.
 
   if (role === "admin" && pathname === "/profile") {
     return NextResponse.redirect(new URL("/admin/profile", request.url));

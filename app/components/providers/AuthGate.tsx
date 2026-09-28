@@ -37,18 +37,20 @@ function isAuthPage(pathname: string) {
 export function AuthGate({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, ready } = useAuth();
+  const { user, ready, logout } = useAuth();
 
   useEffect(() => {
     if (!ready) return;
     if (isProtected(pathname) && !user) {
-      router.replace("/login");
+      void logout().then(() => {
+        router.replace("/login");
+      });
       return;
     }
     if (isAuthPage(pathname) && user) {
       router.replace(homePathForRole(user.role));
     }
-  }, [ready, user, pathname, router]);
+  }, [ready, user, pathname, router, logout]);
 
   return <>{children}</>;
 }
