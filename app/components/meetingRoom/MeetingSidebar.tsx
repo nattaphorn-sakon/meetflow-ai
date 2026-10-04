@@ -10,6 +10,7 @@ import {
   MAX_MEETING_CHAT_LENGTH,
 } from "@/app/hooks/useMeetingChat";
 import { resolveIanaTimeZone } from "@/app/lib/timezone";
+import type { MeetingChatMessageDto } from "@/app/lib/api";
 
 type MeetingSidebarProps = {
   meeting?: Meeting;
