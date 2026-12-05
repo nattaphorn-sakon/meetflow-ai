@@ -8,6 +8,7 @@ import {
   Briefcase,
   FolderKanban,
   Video,
+  Sparkles,
   CheckSquare,
   FileText,
   Search,
@@ -119,6 +120,13 @@ export default function Sidebar({
             title="Meetings"
             icon={Video}
             active={pathname.startsWith("/meetings")}
+            onNavigate={onMobileClose}
+          />
+          <SidebarItem
+            href="/ai-studio"
+            title="AI Studio"
+            icon={Sparkles}
+            active={pathname.startsWith("/ai-studio")}
             onNavigate={onMobileClose}
           />
           <SidebarItem

@@ -34,6 +34,8 @@ export default function Topbar({ onMenuClick }: TopbarProps) {
     if (pathname.startsWith("/workspace")) return "Workspace";
     if (pathname.startsWith("/projects")) return "Projects";
     if (pathname.startsWith("/meetings")) return "Meetings";
+    if (pathname.startsWith("/ai-studio/history")) return "History";
+    if (pathname.startsWith("/ai-studio")) return "AI Studio";
     if (pathname.startsWith("/tasks")) return "Tasks";
     if (pathname.startsWith("/reports")) return "Reports";
     if (pathname.startsWith("/search")) return "Search";
