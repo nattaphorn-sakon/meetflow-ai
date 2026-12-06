@@ -241,3 +241,69 @@ export async function listMediaUploads(
 
   return rows;
 }
+// Get recording by ID and verify access
+export async function getMediaForUser(
+  mediaId: number,
+  userId: number
+) {
+  const [rows] =
+    await getPool().execute<RowDataPacket[]>(
+      `
+      SELECT m.*
+      FROM media_uploads m
+      WHERE m.media_id = ?
+        AND m.uploaded_by = ?
+        AND EXISTS (
+          SELECT 1
+          FROM workspaces w
+          WHERE w.workspace_id = m.workspace_id
+            AND (
+              w.owner_id = ?
+              OR EXISTS (
+                SELECT 1
+                FROM workspace_members wm
+                WHERE wm.workspace_id = w.workspace_id
+                  AND wm.user_id = ?
+              )
+            )
+        )
+      LIMIT 1
+      `,
+      [mediaId, userId, userId, userId]
+    );
+
+  if (!rows.length) {
+    throw new HttpError(404, "Recording not found.");
+  }
+
+  return rows[0];
+}
+
+// Get public recording details
+export async function getMediaDetails(
+  mediaId: number,
+  userId: number
+) {
+  const recording = await getMediaForUser(
+    mediaId,
+    userId
+  );
+
+  return {
+    media_id: recording.media_id,
+    workspace_id: recording.workspace_id,
+    uploaded_by: recording.uploaded_by,
+    title: recording.title,
+    file_name: recording.file_name,
+    file_type: recording.file_type,
+    mime_type: recording.mime_type,
+    file_size: recording.file_size,
+    duration_seconds: recording.duration_seconds,
+    language: recording.language,
+    status: recording.status,
+    created_at: recording.created_at,
+    updated_at: recording.updated_at,
+    completed_at: recording.completed_at,
+    media_url: `/api/ai-studio/${mediaId}/media`,
+  };
+}
